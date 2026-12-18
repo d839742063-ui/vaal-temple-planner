@@ -42,6 +42,7 @@ const marks=k=>['↗','↘','↙','↖'].filter((a,j)=>Temple.mask(k)&(1<<j)).jo
 function handSteps(steps,hand){
  const taken=new Set();
  return steps.map(step=>{
+   if(step.medalSlot!=null)return {...step,handIndex:-1};
    const handIndex=hand.findIndex((k,i)=>k===step.k&&!taken.has(i));
    if(handIndex>=0)taken.add(handIndex);
    return {...step,handIndex};

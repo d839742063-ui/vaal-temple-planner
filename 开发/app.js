@@ -8,7 +8,7 @@ const modes={
 };
 function empty(goal='forge'){
  const board=Array(81).fill(null);board[T.start]={t:'R15'};
- return {v:1,round:1,goal,limit:3,board,hand:[],ban:[],blocked:[],used:[]};
+ return {v:1,round:1,goal,limit:3,board,hand:[],ban:[],blocked:[],used:[],medals:[],sacrifices:0};
 }
 function validate(o){
  if(!o||o.v!==1||!Object.hasOwn(modes,o.goal)||![3,4].includes(o.limit)||!Number.isInteger(o.round)||o.round<1||o.round>1e6)throw Error();
@@ -25,6 +25,9 @@ function validate(o){
   if(!o[k].every(a=>k==='blocked'?T.ids.includes(a)&&!q.board[a]:k==='ban'?typeof a==='string'&&cards.includes(a.split('@')[0])&&/^\w+@([0-9]|[1-7][0-9]|80)$/.test(a):cards.includes(a)))throw Error();
   q[k]=o[k].slice();
  }
+ q.redraw=!!o.redraw;q.medals=M.clean(o.medals);q.rewardPhase=!!o.rewardPhase;q.sacReview=!!o.sacReview;
+ if(o.sacrifices!=null&&(!Number.isInteger(o.sacrifices)||o.sacrifices<0||o.sacrifices>16))throw Error();
+ q.sacrifices=o.sacrifices||0;
  return q;
 }
 let s=empty(),saved=true,storageWarn=false,demo=null,undo=[],redo=[],view,plan=[],checked=0,computing=false,failed=false;
@@ -49,7 +52,7 @@ function stepBack(back=true){
 function refresh(){
  persist();view=T.build(s.board,s.limit);plan=[];failed=false;checked=0;
  clearTimeout(delay);worker?.terminate();worker=null;
- computing=!editing&&!!s.hand.length;paint();
+ computing=!editing&&!s.redraw&&!!(s.hand.length||T.grants(s).length);paint();
  if(computing)delay=setTimeout(()=>{
    function show(r){computing=false;plan=r.steps||[];checked=r.checked||0;failed=!!r.error;paint();}
    function fallback(){try{show(T.solve(s));}catch(err){show({error:err});}}
@@ -97,6 +100,7 @@ function preview(n=plan.length){
 function detail({k,i}){
  const before=preview(Math.max(0,plan.findIndex(m=>m.i===i)));
  const ns=T.around[i],t=before.t;
+ if(k==='sac')return '放置献祭室后查看新发的红剑「献祭间」，出现时重新截图。';
  if(s.goal==='queen'){
    if(i===T.end)return '接通女王门前。进门还需要完成皇家谒见厅。';
    if(ns.includes(view.key))return '接入钥匙房，进庙时先完成皇家谒见厅。';
@@ -175,10 +179,14 @@ function notes(){
 function result(){
  const h=s.hand;
  const ordered=handSteps(plan,h),firstHand=sel<0?ordered[0]?.handIndex:-1;
- const sourceText=j=>j>=0?'第 '+(j+1)+' 张':'请核对';
+ const sourceText=(j,slot)=>slot!=null?'纹章 '+(slot+1):j>=0?'第 '+(j+1)+' 张':'请核对';
  let slotHtml=h.map((k,j)=>'<div class="slot '+(sel===j?'select':j===firstHand?'suggested':'')+'"><button data-a="sel/'+j+'" aria-label="'+sourceText(j)+' '+N(k)+'" data-tip="'+sourceText(j)+' · '+desc(k)+' · 点此手动放置"><span class="slotId">'+(j+1)+'</span>'+art(k,21)+'<small>'+S(k)+'</small></button>'+btn('drop/'+j,icon('close',10),'del','移除'+sourceText(j))+'</div>').join('');
  for(let i=h.length;i<6;i++)slotHtml+='<div class="slot blank">'+icon('plus',14)+'</div>';
  let hand='<div class="hand panel"><div class="head"><h2>本轮手牌 <strong>'+h.length+'</strong></h2>'+(h.length?btn('wipe','清空','link'):'<small>通常 6 张</small>')+'</div><div class="slots">'+slotHtml+'</div>'+(h.length?'<p class="handNumbers">按上方手牌编号，特殊卡不计入</p>':'')+'</div>';
+ const report=M.advise(s,plan),review=s.medals.filter(m=>m.review).length;
+ const lines=computing?[]:M.summary(report);
+ hand+= '<div class="mBar"><button data-a="medals" class="mOpen">'+icon('prize',16)+' 纹章 '+s.medals.length+'/6'+(s.sacrifices?' · 献祭间 ×'+s.sacrifices:'')+'<b>'+(review?'核对 '+review:'查看与调整')+' ›</b></button>'+
+  (lines.length?'<div class="mQuick">'+lines.map(t=>'<div>'+t+'</div>').join('')+'</div>':'')+'</div>';
  const [title,ico,description]=modes[s.goal];
  let inside='',warn=notes();
  if(editing){
@@ -191,14 +199,14 @@ function result(){
   const list=T.allowed(s,view,h[sel]);
   inside='<div class="intro">'+art(h[sel],30)+'<h3>手动放置'+N(h[sel])+'</h3><p>'+(list.length?'点盘面上的亮格，可选 '+list.length+' 个位置。':'当前没有符合规则的落点。若游戏允许，可在校准模式记录。')+'</p>'+btn('cancel','返回自动推荐','primary')+'</div>';
  }else if(plan.length){
-  const m=ordered[0],left=h.length-ordered.length;
-  inside='<div class="sequence">'+ordered.map(({k,i,handIndex},j)=>{
-   const source=sourceText(handIndex),target=T.label(i);
+  const m=ordered[0],left=h.length-ordered.filter(a=>a.medalSlot==null).length;
+  inside='<div class="sequence">'+ordered.map(({k,i,handIndex,medalSlot},j)=>{
+   const source=sourceText(handIndex,medalSlot),target=T.label(i);
    return '<button class="step '+(j===0?'first':'')+'" data-a="focus/'+i+'" aria-label="第 '+(j+1)+' 步，'+source+' '+N(k)+' 放到 '+target+'" data-tip="'+source+' · '+desc(k)+' → '+target+' · 在盘面定位"><i>'+(j+1)+'</i><small class="moveSource">'+source+'</small>'+art(k,19)+'<span class="moveName">'+N(k)+'</span><b>'+target+'</b></button>';
   }).join('')+'</div>'+
    '<p class="minor">'+(left?'建议暂留 '+left+' 张。':'')+'每确认一步，重新编号并推荐。</p>'+
    '<div class="actions">'+btn('confirm','已放 '+T.label(m.i)+'，确认此步 '+icon('ok'),'primary')+btn('ban','这格放不了，换个方案','link')+'</div>';
- }else if(!h.length&&!s.used.length){
+ }else if(!h.length&&!s.used.length&&!M.has(s)){
   const how=desktopCapture?desktopCapture.prompt('intro'):'按 Ctrl + V 粘贴完整神庙截图';
   inside='<div class="intro"><div class="medal">'+icon(ico,30)+'</div><h3>'+title+'</h3><p>'+description+'</p><ol><li>'+how+'</li><li>核对手牌，或从左侧手动录入</li><li>跟着盘面编号逐张放置</li></ol>'+btn('demo',demo?'退出示例':'试算一手牌 '+icon('arr',16),'outline')+'</div>';
  }else{
@@ -209,6 +217,13 @@ function result(){
    '<div class="fallback">若必须放牌，可选'+btn('sel/'+fallback.handIndex,sourceText(fallback.handIndex)+art(fallback.k,18)+N(fallback.k)+' → <b>'+T.label(fallback.i)+'</b>','outline','选中'+sourceText(fallback.handIndex)+'，再点 '+T.label(fallback.i))+'</div>':'';
   inside='<div class="intro"><h3>'+(h.length?(can?'建议留空关键位置':'暂无可用落点'):'这手牌已放完')+'</h3><p>'+(h.length?(can?'继续放牌可能占用主路或破坏目标布局。'+(option?'':'点手牌查看可用格。'):'检查通路朝向、禁放格和已排除的方案。也可以补录新牌。'):'本轮已确认 '+s.used.length+' 张。关庙后进入下一轮，按实际瓦解结果校准。')+'</p>'+option+btn('edit','核对盘面','outline')+'</div>';
  }
+ if(!editing&&!computing&&!failed&&!plan.length&&sel<0&&M.has(s)){
+  inside='<div class="afterPlan">'+(report.sac?'<p class="warning">'+report.sac.text+'。'+report.sac.note+'</p>':'')+
+    (report.sac?.i!=null?btn('sacrifice','记录实际献祭 '+T.label(report.sac.i),'outline'):'')+
+    report.rows.filter(r=>r.kind==='target'||r.kind==='reroll').map(r=>btn('useMedal/'+r.slot,'纹章 '+M.key(r)+' · 已'+M.name(r)+(r.i!=null?' '+T.label(r.i):''),'outline')).join('')+
+    '<p class="minor">开庙前核对亮格，按实际使用结果记录。'+(s.hand.length?'可点手牌手动放置。':'')+'</p>'+btn('medals','查看纹章与献祭安排','link')+'</div>';
+ }
+ if(s.redraw&&!editing)inside='<div class="intro"><h3>请同步重掷后的新牌</h3><p>重新截图或批量录入新牌，再继续安排剩余纹章。</p></div>';
  $('result').innerHTML=(editing?'':hand)+'<div class="panel advise"><div class="head"><h2>'+(editing?'校准指引':'落牌建议')+'</h2>'+(plan.length&&!editing?tag('建议 '+plan.length+' 步','green'):tag(title))+'</div>'+inside+(warn?'<p class="warning warn">'+warn+'</p>':'')+'<div class="meter">'+summary()+'</div></div>'+
  (editing?'':btn('round','结束本轮，校准瓦解 '+icon('arr',16),'roundbtn'));
 }

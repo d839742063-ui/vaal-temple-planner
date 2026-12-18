@@ -1,0 +1,42 @@
+.mBar,.mSummary,.sacPlan{border:1px solid #375651;border-radius:9px;background:#102524;color:#c0dbd6;font-size:12px;line-height:1.65}
+.mOpen{display:flex;align-items:center;gap:7px;width:100%;border:none;background:transparent;padding:9px 13px;color:#99e8d5;font-size:13px}
+.mOpen b{font-size:12px;margin-left:auto;font-weight:500;color:#a4c1bd}
+.mQuick{border-top:1px solid #30504a;padding:6px 13px 8px}
+.mQuick div,.mSummary>div{padding:2px 0;overflow-wrap:anywhere}
+.mSummary{margin-top:9px;padding:6px 11px 9px}
+.mSummary .link{margin-right:6px;padding:0;color:#8ce9ce;font-weight:600}
+.sacPlan{background:#302421;border-color:#71453d;color:#ffd4ad;padding:7px 11px;margin:9px 0}
+.sacPlan span,.mAdvice span{display:block}
+.mAdvice{line-height:1.45;padding-top:5px;color:#abbfc1;font-size:12px;overflow-wrap:anywhere}
+.mAdvice b{color:#93ddcc;font-weight:600}.mAdvice.hold b{color:#b6c0c2}.mAdvice.review b{color:#ffcf8f}
+.mAdvice.place b,.mAdvice.target b{color:#f6ce85}
+#reader .routeTabs button{padding:7px 2px;font-size:13px}
+#reader .routeMove.fromMedal:not([aria-pressed=true]){border-color:#4d8379;background:#19342e}
+#reader .routeMove.fromMedal>span:not(.art){color:#88e5c9}
+#reader .mSummary .link{font-size:13px}
+#reader .checkrow{gap:6px 15px}
+#reader .checkrow .link{font-size:13px;padding:1px 0}
+#reader .readSide{min-width:0}
+#reader .mSlot,#reader .mHead,dialog .mSlot,dialog .mHead{min-width:0}
+.mSlot{border:1px solid #314449;border-radius:8px;padding:7px;background:#101a20}
+.mSlot.filled{border-color:#3b615a}.mSlot.needsCheck{border-color:#ca915c;background:#2e241d}
+.mHead{display:flex;gap:5px;align-items:center}
+.mHead canvas{width:33px;height:33px;object-fit:contain;border-radius:4px}
+.mHead b{color:#ddbf87;font:600 13px "Segoe UI"}
+#reader .mSlot select,#dialog .mSlot select,.sacCount select{color:#d1e8e3;min-width:0;max-width:100%;font-size:12px;flex:1;background:#152328;border:1px solid #34484c;border-radius:5px;padding:6px 3px;margin:0}
+#reader .mSlot .mRoom,#dialog .mSlot .mRoom{margin-top:6px;width:100%}
+#dialog:has(#mManage){width:min(670px,96vw)}
+#dialog .sacCount{display:flex;align-items:center;gap:12px;margin:12px 0}
+.sacCount select{max-width:88px}
+.mVerify{margin-top:5px;padding:3px 7px;color:#ffdb9b;font-size:12px}
+.medalGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#medalPane .medalGrid{display:flex;flex-direction:column;max-height:53vh;overflow-y:auto;scrollbar-width:thin}
+#medalPane .mSlot:has(.mRoom) .mHead{flex:1}
+#medalPane .mSlot.filled{padding:6px 9px}
+#medalPane .mAdvice span{font-size:11px;margin-top:3px}
+.afterPlan{display:grid;gap:7px;padding:10px 0}
+#reader:has(.mSummary) .routeSteps{max-height:30vh}
+#reader:has(.mSummary) .routeMove{min-height:35px}
+#reader:has(.mSummary) .routeHint{display:none}
+#reader .routeTabs button{white-space:nowrap}
+@media(max-width:550px){.medalGrid{grid-template-columns:1fr}#reader .routeTabs button{font-size:12px}.mBar{order:0}#medalPane .medalGrid{max-height:none}}

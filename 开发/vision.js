@@ -227,7 +227,87 @@ function tier(im,c){
  }
  return best>40?(third>46?3:2):1;
 }
-function scan(im,refs,g,n=g.n||0){
+// The right-hand medallion tray uses square slots. The bottom pedestal and
+// upper silhouette distinguish medallions from ordinary diamond-shaped cards.
+function medalPatch(im,x,y,size){
+ const side=18,vec=new Float32Array(side*side);let m=0,sq=0;
+ const scale=size/side,r=scale*.24;
+ for(let j=0,k=0;j<side;j++)for(let i=0;i<side;i++,k++){
+  const a=x+(i-8.5)*scale,b=y+(j-8.5)*scale;
+  const v=.25*(im.interp(a-r,b-r)+im.interp(a+r,b-r)+im.interp(a-r,b+r)+im.interp(a+r,b+r));
+  m+=v;sq+=v*v;vec[k]=v;
+ }
+ m/=vec.length;
+ const norm=Math.sqrt(Math.max(0,sq-m*m*vec.length));
+ for(let j=0;j<vec.length;j++)vec[j]=(vec[j]-m)/(norm||1);
+ return vec;
+}
+function medalSlot(im,templates,centres,x,y,unit){
+ if(x-unit*.39<0||x+unit*.39>=im.w||y-unit*.39<0||y+unit*.39>=im.h)return null;
+ const {m,sd}=im.patch(x,y,unit*.67);
+ if(m<14||sd<7)return null;
+ const scores=new Map();
+ function test(cx,cy,size){
+  const patch=medalPatch(im,cx,cy,size);
+  for(const [id,ref] of templates){
+   let score=0;
+   for(let i=0;i<patch.length;i++)score+=patch[i]*ref[i];
+   if(score>(scores.get(id)?.score??-1))scores.set(id,{id,score,x:cx,y:cy,size});
+  }
+ }
+ // Search within a few pixels of the anchored tray, then refine the best fit.
+ // This absorbs window borders, capture scaling and differences in UI rounding.
+ for(let i=-2;i<=2;i++)for(let j=-3;j<=3;j++)test(x+unit*i*.036,y+unit*j*.036,unit*.87);
+ const coarse=[...scores.values()].sort((a,b)=>b.score-a.score)[0];
+ if(!coarse||coarse.score<.48)return null;
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(const t of [.84,.87,.90])
+  test(coarse.x+i*unit*.016,coarse.y+j*unit*.016,unit*t);
+ const [best,alt]=[...scores.values()].sort((a,b)=>b.score-a.score);
+ if(best.score<.574)return null;
+ let {id,x:cx,y:cy,size,score}=best;
+ let review=score<.73,room='';
+ if(['juatalotli','quipolatl','uromoti'].includes(id)){
+  // The lock, tier arrow and bonus room all use a nearly identical frame.
+  // Classify their inset symbols independently, including the room itself.
+  const inner=bestIcon(im,cx,cy-unit*.09,unit*.4808,centres,true,2);
+  const name=inner.kind;
+  const isGlyph=name.startsWith('@');
+  const isRoom=name&&!['queen','arch','key','prize','asc','legion'].includes(name);
+  if(inner.best<.56||!(isGlyph||isRoom)){
+   id='';review=true;
+  }else{
+   id=isGlyph?name.slice(1):'uromoti';
+   if(!isGlyph)room=name;
+   review=score<.68||inner.best<.70||inner.margin<.05;
+   score=Math.min(score,inner.best);
+  }
+ }else if(score-(alt?.score||0)<.065||score<.75){
+  id='';review=true;
+ }
+ if(!id)score=0;
+ return {id,room,review,conf:Math.min(1,Math.max(0,score)),x:cx,y:cy,size};
+}
+function medals(im,medalRefs,g=typical(im),refs=[]){
+ if(!medalRefs?.length||!(g.dx>0))return [];
+ const unit=g.dx/.4808;
+ // One and two rows are centred vertically. With 4–6 medallions a second
+ // column appears on the left. Retain every occupied slot, including repeats.
+ const centres=refs.concat(medalRefs.filter(t=>t[2]).map(([id,,vec])=>['@'+id,vec]));
+ const colX=im.w-.555*unit,mid=g.y+1.35*unit;
+ const rows=(col,offsets)=>offsets.map((off,row)=>{
+  const x=colX-(1-col)*unit;
+  if(x<g.x+g.dx*9)return null;
+  const slot=medalSlot(im,medalRefs,centres,x,mid+off*unit,unit);
+  return slot?{...slot,slot:row*2+col}:null;
+ }).filter(Boolean);
+ const a=rows(1,[-1,0,1]),b=rows(1,[-.5,.5]);
+ const weight=group=>group.reduce((sum,s)=>sum+Math.max(.25,s.conf*s.conf),0);
+ if(weight(b)>weight(a))return b;
+ const full=a.concat(rows(0,[-1,0,1])).sort((u,v)=>u.slot-v.slot);
+ if(full.length===1&&full[0].slot===3)full[0].slot=1;
+ return full;
+}
+function scan(im,refs,g,n=g.n||0,medalRefs){
  const known=refs.filter(([k])=>k!=='queen');
  const board=Array.from({length:81},(_,i)=>read(im,...atCell(g,i),g.dx,g.dy,known));
  const hand=cards(im,g,n).map(p=>read(im,...p,g.dx,g.dy,known,true));
@@ -244,17 +324,17 @@ function scan(im,refs,g,n=g.n||0){
  const misses=board.filter(c=>c.review).length;
  const boardOK=(g.manual||g.quality>=7&&g.anchor>.59)&&misses<19&&base.k.startsWith('R');
  const handOK=hand.length>0&&(g.handManual||g.score>=14*g.n)&&hand.some(c=>!c.review);
- return {board,hand,g,boardOK,handOK};
+ return {board,hand,g,boardOK,handOK,medals:medals(im,medalRefs,g,refs)};
 }
-return {image,pts,atCell,cards,read,scan,typical,bestIcon,wall,locate,findHand};
+return {image,pts,atCell,cards,read,scan,typical,bestIcon,wall,locate,findHand,medalPatch,medals};
 })();
 if(typeof module!=='undefined')module.exports=TempleVision;
 if(typeof document==='undefined'&&typeof self!=='undefined'){
- self.onmessage=({data:{pixels,w,h,refs,g}})=>{
+ self.onmessage=({data:{pixels,w,h,refs,g,medalRefs}})=>{
   try{
    const im=TempleVision.image(pixels,w,h);
    if(g?.manual&&!g.handManual)Object.assign(g,TempleVision.findHand(im,g));
-   self.postMessage(TempleVision.scan(im,refs,g||TempleVision.locate(im,refs)));
+   self.postMessage(TempleVision.scan(im,refs,g||TempleVision.locate(im,refs),undefined,medalRefs));
   }catch(err){self.postMessage({error:String(err)});}
  };
 }

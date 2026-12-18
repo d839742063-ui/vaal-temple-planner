@@ -82,7 +82,7 @@ function build(board,limit=3) {
  for(const i of occupied)if(points[t[i]])level[i]=Math.min(limit,Math.max(board[i].lv||1,(t[i]==='asc'?2:1)+(t[i]==='smith'&&near(i,'golem')?1:0)+(t[i]==='flesh'&&near(i,'doc')?1:0)+Math.min(points[t[i]],power[i]))+(board[i].plus?1:0));
  for(const i of occupied)if(['doc','mage'].includes(t[i])){
     const want=t[i]==='doc'?'flesh':'sac';
-    level[i]=cap(i,Math.min(3,Math.max(1,...around[i].filter(j=>t[j]===want).map(j=>level[j]))));
+    level[i]=cap(i,Math.min(t[i]==='mage'?limit:3,Math.max(1,...around[i].filter(j=>t[j]===want).map(j=>level[j]))));
  }
  let front=ids.filter(i=>!t[i]&&(i===start||around[i].some(j=>reached[j]&&!special.includes(t[j]))));
  return {t,raw,level,adj,power,depth,occupied,reached,wave,front,loops:wave.length?edges/2-wave.length+1:0,arch:t.indexOf('arch'),key:t.indexOf('key'),queen:!!reached[end],sac:t.includes('sac')};
@@ -236,26 +236,36 @@ function alternative(s){
  }
  return choice;
 }
+// A Uromoti is a separate source of a specific room. Prefer a real card of
+// the same kind, then use the first matching medallion exactly once.
+function grants(s){
+ return s.rewardPhase&&!s.hand.length?[]:(s.medals||[]).filter(m=>m.id==='uromoti'&&!m.review&&types.includes(m.room));
+}
 function solve(s){
- const g=s.goal,base=build(s.board,s.limit),baseBonus=bonus(base,g),width=s.hand.length>7?26:42;
- let best={score:0,steps:[]},beam=[{v:base,board:s.board,hand:s.hand,steps:[],score:0,immediate:0}],checked=0;
- for(let n=0;n<s.hand.length;n++){
+ const extra=grants(s),pool=s.hand.concat(extra.map(m=>m.room)),groups=new Map();
+ for(const m of extra){if(!groups.has(m.room))groups.set(m.room,[]);groups.get(m.room).push(m.slot);}
+ const g=s.goal,base=build(s.board,s.limit),baseBonus=bonus(base,g),width=pool.length>7?26:42;
+ let best={score:0,steps:[]},beam=[{v:base,board:s.board,hand:pool,steps:[],score:0,immediate:0}],checked=0;
+ for(let n=0;n<pool.length;n++){
   const next=[],seen=new Set();
   for(const parent of beam){
    let v=parent.v,cand=[],bypass=detour(v,s);
    for(const k of new Set(parent.hand)){
+    const slots=groups.get(k);
+    const medalSlot=slots?.[slots.length-parent.hand.filter(t=>t===k).length];
     for(const i of allowed(s,v,k)){
-     let p=quick(v,g,k,i,bypass);
-     if(p>-85)cand.push({i,k,p});
+     // Saving a finite medallion is preferable to filling an unhelpful gap.
+     let p=quick(v,g,k,i,bypass)-(medalSlot==null?0:19);
+     if(p>-85)cand.push({i,k,p,medalSlot});
     }
    }
    cand.sort((a,b)=>b.p-a.p||a.i-b.i);
    let byCard={};
    for(let c=0;c<cand.length;c++){
-    const {i,k,p}=cand[c];
+    const {i,k,p,medalSlot}=cand[c];
     if(n>0&&c>=14&&(byCard[k]||0)>=2)continue;
     byCard[k]=(byCard[k]||0)+1;
-    const steps=parent.steps.concat({i,k});
+    const steps=parent.steps.concat(medalSlot==null?{i,k}:{i,k,medalSlot});
     const hash=steps.map(q=>q.i+'='+q.k).sort().join(',');
     if(seen.has(hash))continue;
     seen.add(hash);
@@ -277,7 +287,7 @@ function solve(s){
  }
  return {steps:best.steps,checked};
 }
-return {ids,start,end,label,x,y,pos,dirs,around,road,mask,types,special,extras,link,templates,build,legal,allowed,solve,alternative,match,dist,isEdge,points};
+return {ids,start,end,label,x,y,pos,dirs,around,road,mask,types,special,extras,link,templates,build,legal,allowed,grants,solve,alternative,match,dist,isEdge,points};
 })();
 if(typeof module!=='undefined')module.exports=Temple;
 if(typeof document==='undefined'&&typeof self!=='undefined')self.onmessage=e=>{try{self.postMessage(Temple.solve(e.data));}catch(err){self.postMessage({error:String(err)});}};

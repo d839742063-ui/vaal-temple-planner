@@ -15,7 +15,7 @@ const desktopCapture=(()=>{
     return null;
   }
   const [,port,token]=match;
-  document.title='瓦尔神庙助手 1.4.0 · 流放之路 2 ['+port+']';
+  document.title='瓦尔神庙助手 1.5.0 · 流放之路 2 ['+port+']';
   const base='http://127.0.0.1:'+port+'/'+token+'/';
   const keys=['F2','F3','F4','F5','F6','F7','F8','F9','F10','F11','Insert','Home','End','Pause','ScrollLock','Off'];
   const label=k=>k==='Off'?'关闭':k;
