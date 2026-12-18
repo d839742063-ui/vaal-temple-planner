@@ -10,7 +10,7 @@ await snap('start');
 await p.locator('#trial').click({timeout:1500});await p.mouse.move(0,0);await snap('hands');
 await p.setViewportSize({width:1280,height:720});await snap('compact');
 await p.locator('#edit').click();await snap('edit');
-await p.locator('#edit').click();await p.locator('[data-a="goal/queen"]').click();
+await p.locator('#edit').click();await p.locator('#goals button[data-family="queen"]').click();
 await p.setViewportSize({width:390,height:850});await snap('phone');
 }finally{await b.close();}
 })().catch(err=>{console.error(err);process.exitCode=1});

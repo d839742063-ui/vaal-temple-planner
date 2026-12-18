@@ -1,8 +1,10 @@
 #dialog:has(#routeGuide){width:min(930px,96vw);max-height:94vh}
 #dialog:has(#routeGuide)>.head{z-index:2}
-#routeGuide .rgTabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:4px;border:1px solid #2d3e43;border-radius:9px;background:#0d171b}
-#routeGuide .rgTabs button{padding:8px 3px;white-space:normal;color:#a1b5ba;font-size:13px}
-#routeGuide .rgTabs button[aria-pressed=true]{color:#95ecd2;background:#1f3835;border-color:#3f6b60}
+#routeGuide .rgTabs{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:24px}
+#rgFamilies button,#rgRoutes button{flex:1;padding:6px 5px;height:32px;font-size:13px}
+#rgRoutes{padding:4px;border-radius:10px;justify-content:center}
+#rgRoutes[data-group=snake]{border-color:#293e42;background:#132125}
+#rgRoutes .onlyRoute{font-size:13px;line-height:26px}
 #routeGuide .rgLayout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:1fr auto;gap:12px 24px;margin-top:18px}
 #routeGuide .rgDiagram{grid-column:1;grid-row:1/3;align-self:center;min-width:0;container-type:inline-size}
 #routeGuide .rgCaption{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:12px;color:#aabfc3;margin-bottom:6px}
@@ -51,10 +53,9 @@
 @media (max-width:700px){
  #dialog:has(#routeGuide)>.head{padding:6px 10px 6px 14px}
  #dialog:has(#routeGuide)>.body{padding:10px 12px 14px}
- #routeGuide .rgTabs{grid-template-columns:repeat(6,minmax(0,1fr))}
- #routeGuide .rgTabs button{grid-column:span 2}
- #routeGuide .rgTabs button:nth-child(-n+2){grid-column:span 3}
- #routeGuide .rgTabs button{padding-block:6px;font-size:12px}
+ #routeGuide .rgTabs{grid-template-columns:1fr;gap:6px}
+ #rgFamilies,#rgRoutes{order:0;padding:2px}
+ #rgFamilies button,#rgRoutes button{font-size:12px;height:29px}
  #routeGuide .rgLayout{display:flex;flex-direction:column;gap:12px;margin-top:10px}
  #routeGuide .rgDiagram{width:min(100%,410px)}
  #rgSteps{grid-template-columns:repeat(2,minmax(0,1fr))}

@@ -7,8 +7,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("瓦尔神庙助手")]
 [assembly: AssemblyProduct("瓦尔神庙助手")]
 [assembly: AssemblyDescription("本地神庙盘面规划工具")]
-[assembly: AssemblyVersion("1.6.0.0")]
-[assembly: AssemblyFileVersion("1.6.0.0")]
+[assembly: AssemblyVersion("1.6.1.0")]
+[assembly: AssemblyFileVersion("1.6.1.0")]
 
 internal static class Launcher
 {

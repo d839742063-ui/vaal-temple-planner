@@ -13,7 +13,7 @@ using System.Windows.Forms;
 internal class StartupWindow : Form
 {
     internal const string NameOfApp="瓦尔神庙助手";
-    internal const string Version="1.6.0";
+    internal const string Version="1.6.1";
     internal const string SingleInstance=@"Local\VaalTemplePlanner.Screenshot";
     const string LocalPage=NameOfApp+".html";
     readonly byte[] html;

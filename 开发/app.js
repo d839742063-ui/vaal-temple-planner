@@ -2,19 +2,59 @@
 const T=Temple,$=id=>document.getElementById(id),N=k=>names[k][0],C=k=>names[k][2],S=k=>names[k][3];
 const cards=[...T.types,...roadOrder],rooms=[...cards,...T.extras,...T.special],slot='vaal-planner.v1';
 const modes={
- forge:['铁匠庙','smith','主路从 E9 铺到 E3。发电机靠 E8，两侧用铁匠、魔像、铁匠向外延伸。','保发电机和五个供电铁匠位','03:24'],
+ forge:['中轴供电','smith','主路从 E9 铺到 E3。发电机靠 E8，两侧用铁匠、魔像、铁匠向外延伸。','保发电机和五个供电铁匠位','03:24'],
  hydra:['九头蛇','golem','五条铁匠链配一条发电机链。追踪十间铁匠的进度，优先补缓冲最少的链尾。','分开建六条支链，留出末端缓冲','05:50'],
- queen:['女王连排','cmd','沿 E 列接女王。两侧按列留给秘藏，需要哪一间就从主路补短支线。','奖励沿列放，目标出现后接短路','01:55'],
- split:['女王分组','prize','沿 E 列接女王。外侧隔行留秘藏位，按小组独立接路，减少成片瓦解的风险。','奖励隔行放，按组接支线','02:38'],
+ queen:['秘藏连排','cmd','沿 E 列接女王。两侧按列留给秘藏，需要哪一间就从主路补短支线。','奖励沿列放，目标出现后接短路','01:55'],
+ split:['秘藏分组','prize','沿 E 列接女王。外侧隔行留秘藏位，按小组独立接路，减少成片瓦解的风险。','奖励隔行放，按组接支线','02:38'],
  snake:['通货蛇庙','snake','左侧从魔像起手，右侧从通路接奇术师。先分两路，确认有安全拆口再合环。','两路沿边推进，拆掉临时路后转内圈','05:35']
 };
-function empty(goal='forge'){
+// The first route is the default. Existing v1 saves and the solver keep the same goal IDs.
+const families={
+ forge:{name:'铁匠',routes:['forge','hydra'],hint:'优先给铁匠供电。选九头蛇可分别管理六条支链。'},
+ queen:{name:'女王',routes:['queen','split'],hint:'接通皇家谒见厅和女王。秘藏可以沿列排，也可以隔行分组。'},
+ snake:{name:'通货',routes:['snake'],hint:'沿外圈搭长链，确认能安全拆路后再向内延伸。'}
+};
+const familyOf=goal=>Object.keys(families).find(id=>families[id].routes.includes(goal));
+const routeTitle=goal=>goal==='snake'?modes[goal][0]:families[familyOf(goal)].name+' · '+modes[goal][0];
+function routeChoices(goal,picks){
+ const next={};
+ for(const [id,{routes}] of Object.entries(families)){
+  next[id]=routes.includes(goal)?goal:routes.includes(picks?.[id])?picks[id]:routes[0];
+ }
+ return {goal,picks:next};
+}
+function routePicker(tabs,options,state,select){
+ const {goal,picks}=state,id=familyOf(goal),family=families[id];
+ if(!tabs.childElementCount)tabs.innerHTML=Object.entries(families).map(([key,f])=>
+  '<button type="button" data-family="'+key+'" title="'+f.hint+'">'+icon(modes[f.routes[0]][1],18)+f.name+'</button>').join('');
+ tabs.setAttribute('role','group');
+ tabs.setAttribute('aria-label','玩法类别');
+ options.setAttribute('role','group');
+ options.setAttribute('aria-label',family.name+'搭法');
+ for(const b of tabs.children){
+  const active=b.dataset.family===id;
+  b.setAttribute('aria-pressed',active);
+  b.classList.toggle('active',active);
+  b.onclick=()=>{if(!active)select(picks[b.dataset.family]);};
+ }
+ if(options.dataset.group!==id){
+  options.dataset.group=id;
+  options.innerHTML=family.routes.length===1?'<span class="onlyRoute">'+modes[goal][0]+'</span>':
+   family.routes.map(k=>'<button type="button" data-route="'+k+'" title="'+modes[k][2]+'">'+modes[k][0]+'</button>').join('');
+ }
+ for(const b of options.querySelectorAll('[data-route]')){
+  const k=b.dataset.route;
+  b.setAttribute('aria-pressed',k===goal);
+  b.onclick=()=>{if(k!==goal)select(k);};
+ }
+}
+function empty(goal='forge',picks){
  const board=Array(81).fill(null);board[T.start]={t:'R15'};
- return {v:1,round:1,goal,limit:3,board,hand:[],ban:[],blocked:[],used:[],medals:[],sacrifices:0};
+ return {v:1,round:1,...routeChoices(goal,picks),limit:3,board,hand:[],ban:[],blocked:[],used:[],medals:[],sacrifices:0};
 }
 function validate(o){
  if(!o||o.v!==1||!Object.hasOwn(modes,o.goal)||![3,4].includes(o.limit)||!Number.isInteger(o.round)||o.round<1||o.round>1e6)throw Error();
- const q=empty(o.goal);q.round=o.round;q.limit=o.limit;
+ const q=empty(o.goal,o.picks);q.round=o.round;q.limit=o.limit;
  if(!Array.isArray(o.board)||o.board.length!==81||o.board[T.start]?.t!=='R15')throw Error();
  q.board=o.board.map(c=>{
   if(c===null)return null;
@@ -92,18 +132,18 @@ function hintText(){
  if(editing)return '<b>'+N(brush)+'</b>　'+({stop:'点击空格设置或取消禁放。禁放会跨轮保留。',clear:'点击已消失的房间，或取消禁放。',level:'点击已建房间，按游戏状态调整等阶或保护。',arch:'点当前筑师位置，再补录已建房间。',key:'只点游戏中实际出现钥匙房的位置。'}[brush]||'点击格子记录实际房间，可连续录入。');
  if(sel>=0)return '正在手动放置 <b>'+N(s.hand[sel])+'</b>，点亮起的格子落牌。'+btn('cancel','取消','link');
  if(plan.length)return '<b>'+T.label(plan[0].i)+'</b>　'+detail(plan[0]);
- return '<b>'+modes[s.goal][0]+'</b>　'+modes[s.goal][3];
+ return '<b>'+routeTitle(s.goal)+'</b>　'+modes[s.goal][3];
 }
 function simBoard(state,steps){
  const copy=state.board.slice();for(const {i,k} of steps)copy[i]={t:k};
  return copy;
 }
-function routeInfo(state,steps=[],main=false){
+function routeInfo(state,steps=[]){
  const v=T.build(simBoard(state,steps),state.limit),r=T.report(state,v);
  const bars=r.buffers?'<div class="hydraBuffers" title="每个数字是最后一间铁匠或发电机后，已接上的连续缓冲房数量。短横线表示未成形，问号表示分叉待核对。">缓冲 '+r.buffers.map(a=>'<em class="'+(a.weak?'low':'')+'">'+a.name+' '+a.n+'</em>').join('')+'</div>':'';
  const cut=T.cutSite(state,v,simBoard(state,steps));
  const tip=cut>=0?'先核对红剑能否只拆 '+T.label(cut)+'。拆完重新截图，别继续放牌。':r.next;
- return '<div class="routeInfo"><div>'+(main?btn('guide',icon('layers',15)+' 搭法图解','guideOpen'):'')+'<b>'+(steps.length?'按推荐放完 · ':'')+r.progress+'</b></div><span>'+tip+'</span>'+bars+'</div>';
+ return '<div class="routeInfo"><b>'+(steps.length?'按推荐放完 · ':'')+r.progress+'</b><span>'+tip+'</span>'+bars+'</div>';
 }
 function preview(n=plan.length){
  const b=s.board.slice();
@@ -188,7 +228,7 @@ function board(){
 function summary(){
  const sim=plan.length>0&&sel<0, v=sim?preview():view;
  const count=k=>v.wave.filter(i=>v.t[i]===k).length;
- const msg=['forge','hydra'].includes(s.goal)?'铁匠 '+count('smith')+'　供电 '+v.wave.filter(i=>v.t[i]==='smith'&&v.power[i]).length+'　Ⅲ 阶以上 '+v.wave.filter(i=>v.t[i]==='smith'&&v.level[i]>=3).length:
+ const msg=familyOf(s.goal)==='forge'?'铁匠 '+count('smith')+'　供电 '+v.wave.filter(i=>v.t[i]==='smith'&&v.power[i]).length+'　Ⅲ 阶以上 '+v.wave.filter(i=>v.t[i]==='smith'&&v.level[i]>=3).length:
  T.isQueen(s.goal)?'筑师 '+(v.arch<0?'未标':v.reached[v.arch]?'已通':T.label(v.arch))+'　钥匙 '+(v.key<0?'未标':v.reached[v.key]?'已通':T.label(v.key))+'　女王 '+(v.queen?'已通':'未通'):
  '军团 '+count('legion')+'　炼金 '+count('alch')+'　回路 '+v.loops;
  return (sim?'<b style="color:#80d9c0">预计</b>　':'')+msg;
@@ -219,7 +259,7 @@ function result(){
  const lines=computing?[]:M.summary(report);
  hand+= '<div class="mBar"><button data-a="medals" class="mOpen">'+icon('prize',16)+' 纹章 '+s.medals.length+'/6'+(s.sacrifices?' · 献祭间 ×'+s.sacrifices:'')+'<b>'+(review?'核对 '+review:'查看与调整')+' ›</b></button>'+
   (lines.length?'<div class="mQuick">'+lines.map(t=>'<div>'+t+'</div>').join('')+'</div>':'')+'</div>';
- const [title,ico,description]=modes[s.goal];
+ const [,ico,description]=modes[s.goal],title=routeTitle(s.goal);
  let inside='',warn=notes();
  if(editing){
   inside='<div class="intro"><h3>按游戏实况调整</h3><p>选择左侧工具，再点盘面。先用擦除移走瓦解的房间，变成道路的格子直接改为通路。</p><p>建筑师、钥匙和奖励房要按游戏位置补录。禁放可以留出你想保留的格子。</p>'+btn('edit','完成校准 '+icon('ok'),'primary')+'</div>';
@@ -261,7 +301,7 @@ function result(){
 }
 function paint(){
  $('tip').style.display='none';
- $('goals').innerHTML=Object.entries(modes).map(([g,[n,k,d]])=>btn('goal/'+g,icon(k,18)+n,s.goal===g?'active':'',d)).join('');
+ routePicker($('goals'),$('mainRoutes'),s,k=>action('goal/'+k));
  $('trial').textContent=demo?'退出示例':'试用示例';$('trial').className=demo?'active':'';
  $('saves').innerHTML=icon('save')+' 存档';$('help').innerHTML=icon('info',19);
  $('round').innerHTML=demo?'示例 · 第 '+s.round+' 轮':'第 '+s.round+' 轮';
@@ -269,6 +309,6 @@ function paint(){
  $('undo').innerHTML=icon('undo');$('redo').innerHTML=icon('redo');$('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
  $('layout').innerHTML=icon('grid',16)+(square?' 菱形':' 方格');
  $('edit').className=editing?'active':'';$('edit').innerHTML=icon(editing?'ok':'edit',16)+(editing?' 完成校准':' 校准盘面');
- $('buildGuide').innerHTML=routeInfo(s,sel<0&&!editing?plan:[],true);
+ $('mainReport').innerHTML=routeInfo(s,sel<0&&!editing?plan:[]);
  palette();board();result();
 }

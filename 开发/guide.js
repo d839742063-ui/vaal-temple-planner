@@ -1,7 +1,7 @@
 'use strict';
 // All previews are local to this dialog. Only the final goal selection is saved.
 function showRouteGuide(){
- let goal=s.goal,stages;
+ let selection=routeChoices(s.goal,s.picks),stages;
  const time=t=>[Math.floor(t/60),Math.floor(t%60)].map(v=>String(v).padStart(2,'0')).join(':');
  const labels={
   buffer:['缓冲','缓冲位，可放能接上的杂房','layers','#aebfca'],
@@ -9,10 +9,8 @@ function showRouteGuide(){
   cut:['待拆','候选拆除位，先核对游戏预览','close','#ffa599']
  };
  const source=stage=>stage.bvid==='BV1cgJW6pENL'?'Milkybk · 0.5 版':'一般民众甲';
- const tabs=['forge','hydra','queen','split','snake'].map(id=>
-  '<button data-guide-goal="'+id+'">'+icon(modes[id][1],17)+modes[id][0]+'</button>').join('');
  modal('视频搭法 · 分步图解',
-  '<section id="routeGuide"><div class="rgTabs" role="group" aria-label="预览搭法">'+tabs+'</div>'+
+  '<section id="routeGuide"><div class="rgTabs"><div id="rgFamilies" class="goals"></div><div id="rgRoutes" class="routeOptions"></div></div>'+
   '<div class="rgLayout">'+
    '<div class="rgDirections"><div id="rgSteps" role="group" aria-label="切换阶段"></div>'+
    '<div id="rgDetail" aria-live="polite"><h3></h3><small class="rgSource"></small><p></p><div class="rgVoice"><strong>讲解要点</strong><span></span><a target="_blank" rel="noopener noreferrer"></a></div><a target="_blank" rel="noopener noreferrer"></a></div></div>'+
@@ -55,13 +53,13 @@ function showRouteGuide(){
   $('rgReadout').textContent='点格子查看坐标和房间全名';
  }
  function select(id){
-  goal=id;stages=T.routeGuide(id);
-  for(const b of root.querySelectorAll('[data-guide-goal]'))b.setAttribute('aria-pressed',b.dataset.guideGoal===id);
+  selection=routeChoices(id,selection.picks);stages=T.routeGuide(id);
+  routePicker($('rgFamilies'),$('rgRoutes'),selection,select);
   $('rgSteps').classList.toggle('rgLong',stages.length>5);
   $('rgSteps').innerHTML=stages.map((stage,n)=>
    '<button data-guide-step="'+n+'" title="'+source(stage)+' · '+time(stage.time)+'"><i>'+(n+1)+'</i><strong></strong><small>'+time(stage.time)+'</small></button>').join('');
   stages.forEach((stage,n)=>$('rgSteps').children[n].querySelector('strong').textContent=stage.title);
-  $('rgUse').textContent=goal===s.goal?'返回当前盘面':'切换到「'+modes[goal][0]+'」';
+  $('rgUse').textContent=id===s.goal?'返回当前盘面':'切换到「'+routeTitle(id)+'」';
   draw(0);
  }
  function describe(b){
@@ -70,9 +68,8 @@ function showRouteGuide(){
  root.onclick=e=>{
   const b=e.target.closest('button');
   if(!b)return;
-  if(b.dataset.guideGoal)select(b.dataset.guideGoal);
-  else if(b.dataset.guideStep!=null)draw(+b.dataset.guideStep);
-  else if(b.id==='rgUse'){close();if(goal!==s.goal)action('goal/'+goal);}
+  if(b.dataset.guideStep!=null)draw(+b.dataset.guideStep);
+  else if(b.id==='rgUse'){close();if(selection.goal!==s.goal)action('goal/'+selection.goal);}
   else if(b.dataset.guideI!=null)describe(b);
  };
  grid.onpointerover=e=>{const b=e.target.closest('button');if(b)describe(b);};
@@ -88,5 +85,5 @@ function showRouteGuide(){
   const target=T.dirs[+e.target.dataset.guideI][dir];
   grid.querySelector('[data-guide-i="'+target+'"]')?.focus();
  };
- select(goal);
+ select(s.goal);
 }

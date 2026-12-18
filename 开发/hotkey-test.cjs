@@ -38,7 +38,7 @@ async function open(initial,viaSystem=false){
     fs.unlinkSync(file);
     console.log('System HTML launch redirect, stable desktop URL and session connection OK');
   }
-  assert.equal(await p.title(),'瓦尔神庙助手 1.6.0 · 流放之路 2 ['+new URL(p.url()).hash.slice(4).split('.')[0]+']');
+  assert.equal(await p.title(),'瓦尔神庙助手 1.6.1 · 流放之路 2 ['+new URL(p.url()).hash.slice(4).split('.')[0]+']');
   return p;
 }
 async function close(p){

@@ -58,8 +58,11 @@ kbd{font:11px "Segoe UI",system-ui;border:1px solid #4d746a;background:#162b26;b
 .routeTabs button{flex:1;font-size:14px;padding:7px 6px;font-weight:600}
 .routeTabs [aria-pressed=true]{background:#203c37;border-color:#456e61;color:#98eed6}
 .routeTabs b:not([hidden]){font:600 12px "Segoe UI","Microsoft YaHei";border-radius:10px;background:#324b42;color:#c9fdf0;padding:1px 6px}
-#reader #rGoal{color:#d9efea;font-size:14px;padding:5px 10px;min-width:130px}
-#reader label[for=rGoal]{justify-content:space-between;margin-top:13px;font-size:14px}
+.rChoice{margin-top:12px;display:grid;grid-template-columns:1fr 1fr;align-items:stretch;gap:9px}
+#rGoal,#rRoutes{order:0;padding:2px;gap:1px;border-radius:7px;justify-content:center}
+#rGoal button,#rRoutes button{flex:1;font-size:12px;height:28px;padding:2px;border-radius:5px}
+#rGoal button svg{display:none}
+#rRoutes .onlyRoute{padding:0}
 .routeIndex,.routeHint,.routeProblem,.routeWarn{margin:11px 0;font-size:12px;color:#abc1c3;line-height:1.7}
 .routeWarn,.routeProblem{font-size:13px;color:#f7cb87;background:#312b21;border-left:2px solid #e2b673;padding:8px 12px}
 .routeSteps{display:grid;gap:7px;max-height:49vh;overflow:auto;padding:1px;scrollbar-width:thin}
@@ -89,5 +92,5 @@ kbd{font:11px "Segoe UI",system-ui;border:1px solid #4d746a;background:#162b26;b
 @media(max-height:810px){.readMain{padding:10px 13px;gap:6px}.readSide{padding:9px 13px}.readFooter{padding:10px 15px}#rView{max-height:52vh}.rChoices button{padding-block:5px}#reader .readerTitle{padding-block:6px}.zoomRow{margin:9px 0;padding:8px 0}.rCards{margin-top:5px}}
 @media(max-width:850px){.readerGrid{display:block}.rChoices{grid-template-columns:repeat(5,minmax(0,1fr))}.readFooter{flex-wrap:wrap}.readFooter .row{justify-content:space-between;width:100%}.readFooter .row label{font-size:12px}.readMain{gap:6px}.readRoute{gap:6px;font-size:12px}.rRoads{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media(max-width:695px){.bar .brand{width:100%;justify-content:center}.bar .tools{width:100%;justify-content:center;gap:6px}.bar .brand img{width:28px;height:28px}.rChoices{grid-template-columns:repeat(4,minmax(0,1fr))}#reader .readFooter{gap:7px;padding:9px}.readTools{gap:5px}#rApply{padding-inline:12px}#capture kbd{display:none}.bar .tools button{height:32px}.readNote small{display:none}}
-@media(max-height:810px){.routeSteps{gap:5px}.routeMove{min-height:37px}.routeIndex,.routeHint,.routeProblem,.routeWarn{margin:7px 0}#reader label[for=rGoal]{margin-top:8px}#rPlan{min-height:47px;padding:7px 12px}}
+@media(max-height:810px){.routeSteps{gap:5px}.routeMove{min-height:37px}.routeIndex,.routeHint,.routeProblem,.routeWarn{margin:7px 0}.rChoice{margin-top:8px}#rPlan{min-height:47px;padding:7px 12px}}
 @media(max-width:850px){.routeSteps{max-height:none}.readSide{border:0;border-top:1px solid #314348}.rDirective{gap:5px}.rDirective em{font-size:19px}.rDirective b{padding:3px 6px;font-size:12px}#rPlan{padding:8px}.rDirective strong{font-size:14px}.readerTitle h2{font-size:14px}}

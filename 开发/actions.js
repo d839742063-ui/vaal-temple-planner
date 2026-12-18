@@ -105,7 +105,7 @@ function deal(){
  if(demo){({s,undo,redo,editing,brush,guides,square}=demo);demo=null;}
  else{
   demo={s,undo,redo,editing,brush,guides,square};
-  undo=[];redo=[];editing=false;s=empty(s.goal);
+  undo=[];redo=[];editing=false;s=empty(s.goal,s.picks);
   s.board[23]={t:'arch'};
   if(s.goal==='forge')s.hand=['R15','power','smith','golem','smith','arm'];
   if(s.goal==='hydra'){
@@ -146,13 +146,16 @@ function help(){
  const how=desktopCapture?'选好目标，打开游戏的神庙控制台并移开鼠标。'+desktopCapture.prompt('full')+' 点顶部「截图键」可改键或关闭。也可以在助手按 Ctrl + V 粘贴截图，或直接拖入文件。':'选好目标后，完整截取神庙控制台，移开鼠标和提示框。在助手按 Ctrl + V 粘贴，或直接拖入文件。';
  modal('瓦尔神庙助手 · 使用说明',`<h3>每次进庙怎么用</h3>
  <p><b>截图识别</b>　${how}截图后直接看「推荐排法」。第几张按这张截图从上到下数，金色圆圈是出牌顺序。点每一步，跟着连线找落点。可以切换目标试算或点「修正识别」校对。点「同步到主界面」才会保存。识别只在本机执行，关闭预览后不保存截图。</p>
- <p>1　选目标。已有盘面就点「校准盘面」，按实际位置放入筑师、钥匙、通路和房间。E9 是默认入口十字通路，E1 通往女王。</p>
+ <p>新手牌要重新截图。同一张图可以切换搭法试算，不需要读档。看见「暂用原记录」时，先按游戏核对问号格。换轮时勾选「进入下一轮」，清掉上一轮的临时排除和保护标记。</p>
+ <h3>手动录入和调整</h3>
+ <p>1　顶部选铁匠、女王或通货。在盘面上方选择搭法，切回某一类会恢复上次选的搭法。已有盘面就点「校准盘面」，按实际位置放入筑师、钥匙、通路和房间。E9 是默认入口十字通路，E1 通往女王。</p>
  <p>2　按游戏手牌逐张点选，重复牌可重复点。通路图标始终按菱形游戏视角录入。亮金编号为本轮建议，暗色图标为参考位，参考位上的十字表示任意可行通路。</p>
  <p>3　每在游戏放好一张，就确认一步。点右侧步骤可定位，点手牌可手选位置。若游戏不亮，选「这格放不了」排除这一卡和格子的组合，本轮可随时恢复。</p>
  <p>4　关庙后点「结束本轮」，擦掉瓦解的格子，补录新通路和特殊房，再点完成。禁放跨轮保留，保护标记和临时排除只保留当轮。Ctrl + Z 撤销，Ctrl + Y 重做。</p>
- <h3>五套搭法 · 点盘面上方的「搭法图解」分步查看</h3>`+Object.values(modes).map(([n,k,d,t,time])=>'<p><b>'+n+'　'+time+'</b>　'+d+'</p>').join('')+`
+ <h3>三类玩法 · 点「搭法图解」看分步示范</h3>`+Object.values(families).map(f=>'<h3>'+f.name+'</h3>'+f.routes.map(k=>{const [n,,d,,time]=modes[k];return '<p><b>'+n+'　'+time+'</b>　'+d+'</p>';}).join('')).join('')+`
+ <h3>落牌时要留意什么</h3>
  <p>九头蛇取自 Milkybk 0.5 的思路。五路铁匠搭配一路发电机。缓冲数字为末端铁匠或发电机以外的连续普通房间数。横线表示支链未成形，问号表示有分叉要核对。数字只描述盘面，不预测实际瓦解数量和收益。</p>
- <p>铁匠庙可先保发电机及供电主路。通货蛇庙通常不新增回路。只有识别到可用红剑、献祭室可升阶且模拟能安全拆开临时路时，才建议临时合环。核对亮格和拆除预览后手动操作。拆房、重抽、秘藏、献祭及升阶后，按实际结果校准。女王的连排和分组模式会按实际秘藏的位置试算支路，仍需完成皇家谒见厅。</p>
+ <p>铁匠的中轴供电搭法可先保发电机及供电主路。通货蛇庙通常不新增回路。只有识别到可用红剑、献祭室可升阶且模拟能安全拆开临时路时，才建议临时合环。核对亮格和拆除预览后手动操作。拆房、重抽、秘藏、献祭及升阶后，按实际结果校准。女王的连排和分组模式会按实际秘藏的位置试算支路，仍需完成皇家谒见厅。</p>
  <h3>计算范围</h3><p>按四向相邻、路卡朝向、房间组合、供能和目标位置筛选，保留一批较优顺序继续试算。仅规划已输入的牌，可建议少放。无法保证未来随机来牌下的最少轮数，也不预测实际瓦解或收益。</p>
  <p>默认最高 Ⅲ 阶，点左下角切换「超凡进展」Ⅳ 阶。供电按通路距离 3 / 4 / 5 步估算，Ⅳ 阶暂按 5 步。相邻转化、重复连接及高阶边界请核对游戏预览。特殊奖励仅作位置标记。</p>
  <p>${desktopCapture?'截图和计算都在本机完成。助手只给出建议，放牌请在游戏中手动完成。':'工具离线计算，手动录入，不读取游戏。'}建议定期在「存档」导出 JSON。桌面版与单独打开的 HTML 版可用此文件互转。</p>
@@ -166,7 +169,7 @@ function action(a){
  let [what,k,z]=a.split('/');
  switch(what){
  case 'close':close();break;
- case 'goal':if(s.goal!==k)update(()=>s.goal=k);break;
+ case 'goal':if(Object.hasOwn(modes,k)&&s.goal!==k)update(()=>Object.assign(s,routeChoices(k,s.picks)));break;
  case 'demo':deal();break;
  case 'help':help();break;
  case 'guide':showRouteGuide();break;
@@ -175,10 +178,10 @@ function action(a){
  case 'useMedal':confirmSpecial(+k);break;
  case 'sacrifice':confirmSpecial();break;
  case 'file':modal('本机存档','<p>'+(demo?'当前是示例。先退出示例再导入或新建。':'本机自动保存一份当前进度。可用 JSON 文件备份多座神庙或转移进度。')+'</p><div class="stack">'+btn('export','导出当前进度','primary')+(demo?'':btn('import','导入 JSON 存档','outline')+btn('reset','新建空白神庙','outline'))+'</div>');break;
- case 'reset':confirmAction('新建空白神庙','当前盘面和手牌会重置。建议先导出备份。','新建',()=>{editing=false;storageWarn=false;update(()=>{s=empty(s.goal);});});break;
+ case 'reset':confirmAction('新建空白神庙','当前盘面和手牌会重置。建议先导出备份。','新建',()=>{editing=false;storageWarn=false;update(()=>{s=empty(s.goal,s.picks);});});break;
  case 'export':{
   const b=new Blob([JSON.stringify(s,null,2)],{type:'application/json'}),url=URL.createObjectURL(b),a=document.createElement('a');
-  a.href=url;a.download='神庙-'+modes[s.goal][0]+'-第'+s.round+'轮-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);close();break;}
+  a.href=url;a.download='神庙-'+routeTitle(s.goal)+'-第'+s.round+'轮-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);close();break;}
  case 'import':$('import').click();break;
  case 'undo':stepBack();break;
  case 'redo':stepBack(false);break;
@@ -208,7 +211,7 @@ function action(a){
 $('import').onchange=async e=>{
  const file=e.target.files[0];e.target.value='';if(!file)return;
  try{if(file.size>150000)throw Error();const load=validate(JSON.parse(await file.text()));
- confirmAction('导入 '+modes[load.goal][0]+' · 第 '+load.round+' 轮','将替换当前盘面与手牌，可撤销。','确认导入',()=>{storageWarn=false;editing=false;update(()=>s=load);});}
+ confirmAction('导入 '+routeTitle(load.goal)+' · 第 '+load.round+' 轮','将替换当前盘面与手牌，可撤销。','确认导入',()=>{storageWarn=false;editing=false;update(()=>s=load);});}
  catch{toast('格式不正确，原存档未修改。');}
 };
 document.addEventListener('click',e=>{

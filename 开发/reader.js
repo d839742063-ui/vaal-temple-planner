@@ -6,14 +6,14 @@
  const source=URL.createObjectURL(new Blob([$('detector').textContent],{type:'text/javascript'}));
  const allowed=new Set(cards), number=i=>String(i+1),glyph=(k,sz=18)=>k&&names[k]?art(k,sz):icon(k==='action'?'sac':'plus',sz);
  let raw,scan,selected,thread,calc,session=0,anchors=[],mode='',useBoard=true,useHand=true,advance=false,previewSteps=[],previewStatus='',pending=false,job=0;
- let goal='',editingScan=false,whichStep=0,excludedMoves=[];
+ let selection,editingScan=false,whichStep=0,excludedMoves=[];
  const title=k=>k==='action'?'献祭间（红剑）':!k?'空格':N(k);
  const mono=k=>T.road(k)?marks(k):'';
  const b=(cmd,html,cl='',hint='')=>'<button type="button" data-r="'+cmd+'" class="'+cl+'" title="'+hint+'">'+html+'</button>';
  function destroy(){
    ++session;++job;thread?.terminate();calc?.terminate();thread=null;calc=null;
   scan=null;raw=null;anchors=[];mode='';selected=null;previewSteps=[];pending=false;d.innerHTML='';
-  goal=s.goal;editingScan=false;medalTab=false;whichStep=0;excludedMoves=[];d.scrollTop=0;
+  selection=routeChoices(s.goal,s.picks);editingScan=false;medalTab=false;whichStep=0;excludedMoves=[];d.scrollTop=0;
  }
  d.addEventListener('close',()=>{if(!d.open)destroy();});
  function shell(html,large=false){
@@ -92,7 +92,7 @@
  }
  function draft(){
   const next=structuredClone(s);
-  next.goal=goal;
+  Object.assign(next,routeChoices(selection.goal,s.picks));
   if(advance){next.round++;next.redraw=false;next.rewardPhase=false;next.used=[];next.ban=[];next.sacrifices=0;for(const a of next.board)if(a)a.lock=false;}
   next.ban.push(...excludedMoves);
   if(useBoard){
@@ -218,7 +218,7 @@
      }
      previewSteps=handSteps(moves,scan.hand.map(c=>c.k));
      if(!previewSteps.length)previewStatus=excludedMoves.length?'已排除可用方案，点「恢复排除」重试。':
-      goal==='snake'?'暂时找不到不成环的落点。可换目标试算，或检查通路和禁放格。':'暂无可用落点。请核对通路方向、禁放格和已排除的组合。';
+      selection.goal==='snake'?'暂时找不到不成环的落点。可换目标试算，或检查通路和禁放格。':'暂无可用落点。请核对通路方向、禁放格和已排除的组合。';
      showPlan();
    }
    try{calc=new Worker(engineUrl);calc.onmessage=e=>got(e.data);calc.onerror=()=>got({error:true});calc.postMessage(next);}
@@ -252,14 +252,13 @@
     !useBoard||!useHand?'未勾选的部分保留现状。':'')+(excluded?' 已排除 '+excluded+' 张秘藏或特殊牌。':'')+(mq?' 请到「纹章」核对，未确认的纹章暂不参与推荐。':''));
    const pendingHint=qs.length?'橙色问号需要核对，点「修正识别」可修改。':'点金色编号看落点，点「修正识别」可修改。';
   const allHand=scan.handOK?scan.hand.map((c,i)=>b('pick/hand/'+i,glyph(c.k,20)+'<small>'+(c.k==='action'?'操作':c.k?S(c.k):'待定')+'</small>','rcard '+(selected===c?'sel ':'')+(c.review?'check ':'')+(c.k&&!allowed.has(c.k)?'asideCard':''),title(c.k)+' '+mono(c.k))).join(''):'';
-  const goals=Object.entries(modes).map(([k,[name]])=>'<option value="'+k+'" '+(goal===k?'selected':'')+'>'+name+'</option>').join('');
   shell('<div class="readerGrid"><div class="readMain">'+options+
    '<div id="rPlan" aria-live="polite"></div>'+
    '<div class="photoStage"><canvas id="rView" aria-label="本轮推荐，出牌顺序和目标格"></canvas></div>'+
    '<div class="readTools"><small id="rHelp">'+pendingHint+'</small>'+b('align','定位盘面','link')+b('alignHand','定位手牌','link')+'</div></div>'+
    '<div class="readSide"><div class="routeTabs"><button id="routeTab" data-r="route">推荐排法 <b id="routeCount"></b></button><button id="medalTab" data-r="medals">纹章 '+scan.medals.length+(mq?' ?':'')+'</button><button id="fixTab" data-r="fix">修正识别'+(qs.length?' ('+qs.length+')':'')+'</button></div>'+
    '<div id="medalPane" hidden></div>'+
-   '<div id="routePane"><label for="rGoal">搭建目标<select id="rGoal">'+goals+'</select></label><div id="routeList"></div></div>'+
+   '<div id="routePane"><div class="rChoice"><div id="rGoal" class="goals"></div><div id="rRoutes" class="routeOptions"></div></div><div id="routeList"></div></div>'+
    '<div id="fixPane"><div class="rCards">'+(allHand||'<small>未读取到可用卡框</small>')+'</div>'+
    '<div id="rPick"></div>'+b('route','返回推荐排法','outline')+'</div></div></div>'+
    '<div class="readFooter"><div class="readNote">'+(demo?'<span class="warning">当前为示例，退出示例将丢弃改动。</span> ':'')+(note?'<span class="warning">'+note+'</span> ':'')+
@@ -268,7 +267,12 @@
   switchSide(editingScan,medalTab);
   if(calculate)predict();else showPlan();
   $('rView').onclick=imageClick;
-  $('rGoal').onchange=e=>{goal=e.target.value;predict();};
+  function choose(goal){
+   selection=routeChoices(goal,selection.picks);
+   routePicker($('rGoal'),$('rRoutes'),selection,choose);
+   predict();
+  }
+  routePicker($('rGoal'),$('rRoutes'),selection,choose);
   $('rAdvance').onchange=e=>{advance=e.target.checked;predict();};
   if($('rBoard'))$('rBoard').onchange=e=>{useBoard=e.target.checked;display();};
   if($('rHand'))$('rHand').onchange=e=>{useHand=e.target.checked;display();};
