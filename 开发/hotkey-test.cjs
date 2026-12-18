@@ -38,7 +38,7 @@ async function open(initial,viaSystem=false){
     fs.unlinkSync(file);
     console.log('System HTML launch redirect, stable desktop URL and session connection OK');
   }
-  assert.equal(await p.title(),'瓦尔神庙助手 1.5.0 · 流放之路 2 ['+new URL(p.url()).hash.slice(4).split('.')[0]+']');
+  assert.equal(await p.title(),'瓦尔神庙助手 1.6.0 · 流放之路 2 ['+new URL(p.url()).hash.slice(4).split('.')[0]+']');
   return p;
 }
 async function close(p){
@@ -85,7 +85,7 @@ async function change(p,k,conflict=false){
   assert.equal(await p.locator('#delayShot').isDisabled(),true);
   await details('#keyLast','没有识别到前台游戏窗口');
   assert.equal(await p.locator('#rApply').count(),0);
-  send('image9');await waitImage();assert.equal(await p.locator('.routeMove').count(),2);await dismiss();
+  send('image9');await waitImage();assert.equal(await p.locator('.routeMove').count(),3);await dismiss();
   await p.click('#captureKey');await details('#keyLast','F9 · 已发送');
   console.log('F9, national client checks, game departure, timeout and unknown origin checks OK');
   await change(p,'F7');

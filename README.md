@@ -1,6 +1,6 @@
 # 瓦尔神庙助手
 
-《流放之路 2》非官方 Windows 辅助工具。根据神庙面板截图识别盘面和手牌，给出铁匠庙、女王速刷或通货长链的放牌顺序和落点。
+《流放之路 2》非官方 Windows 辅助工具。根据神庙面板截图识别盘面和手牌，可选铁匠庙、九头蛇、女王连排、女王分组或通货蛇庙，按手牌和已核对的纹章给出放牌顺序和落点。
 
 **[下载 Windows 安装包](https://github.com/d839742063-ui/vaal-temple-planner/releases/latest/download/VaalTemplePlanner-Setup.exe)** · [发布记录](https://github.com/d839742063-ui/vaal-temple-planner/releases) · [使用说明](使用说明.md)
 
@@ -11,6 +11,8 @@
 3. 移开鼠标，按一次 F9。按左侧手牌从上往下数，跟着推荐步骤里的连线在游戏中手动放牌。
 4. 橙色问号需要校对。如果推荐位置在游戏中没有亮起，点「第一步放不了，换个方案」。
 5. 点「纹章」核对种类和房型。送房会排进放牌顺序，升阶、保护和红剑献祭另列目标格。实际消耗或拆房前请先核对游戏预览。
+
+点「搭法图解」查看五套搭法的 33 段示意图和讲解摘要。可跳转[一般民众甲的三种搭法](https://www.bilibili.com/video/BV1fACeznELt/)及[Milkybk 的九头蛇与女王路线](https://www.bilibili.com/video/BV1cgJW6pENL/)对应时间。现有盘面会保留，视频中的旧版收益和随机结果仅供参考。
 
 程序在本机识别和计算，不上传截图、手牌或存档，不读取游戏内存，也不模拟点击。推荐基于可见信息和有限步数的搜索，游戏内实际可放位置优先。适配情况受布局、缩放和版本影响。桌面版优先使用 Edge 或 Chrome，备用网页版支持粘贴、拖入和手动录入。
 
@@ -27,6 +29,9 @@
 ```powershell
 Set-Location -LiteralPath .\开发
 node build.cjs
+node verify.cjs
+node queen-test.cjs
+node video-plan-test.cjs
 pwsh -NoProfile -File .\桌面端\打包.ps1 -SmokeTest
 pwsh -NoProfile -File .\桌面端\打包.ps1
 pwsh -NoProfile -File .\桌面端\测试启动.ps1
@@ -40,7 +45,7 @@ pwsh -NoProfile -File .\安装包构建\生成安装包.ps1
 维护者在原签名账户中更新三段版本号，构建安装包后执行下列命令。将版本号换成待发布的版本。
 
 ```powershell
-$version = '1.5.0'
+$version = '1.6.0'
 pwsh -NoProfile -File .\发布\签名.ps1 -Installer "..\瓦尔神庙助手-$version-安装包.exe" -OutDir ".\发布\v$version"
 pwsh -NoProfile -File .\桌面端\测试更新.ps1 -ReleaseDir ".\发布\v$version"
 ```

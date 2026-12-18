@@ -23,7 +23,7 @@ const M=(()=>{
     snake:{legion:100,asc:90,alch:86,spy:76,guard:67,arm:62,corrupt:55,mage:52,cmd:49,sac:42},
     queen:{power:22,cmd:20,smith:18}
    };
-   return ranks[goal][t]||0;
+   return ranks[T.isQueen(goal)?'queen':goal==='hydra'?'forge':goal][t]||0;
  }
  function sacrifice(state,steps,v,board){
    const chamber=v.t.indexOf('sac');
@@ -36,15 +36,22 @@ const M=(()=>{
    if(chamber<0||!v.reached[chamber])return skip('未找到已连通的献祭室，请先核对盘面。');
    if(state.sacReview)return skip('请先在「修正识别」中核对盘面疑问格。');
    if(v.level[chamber]>=state.limit)return skip('显示已达上限，请核对游戏预览。用过升阶纹章时，基础等阶可能不同。');
+   if(state.goal==='snake'){
+     const i=T.cutSite(state,v,board);
+     if(i>=0)return {i,chamber,text:(steps.length?'放牌后':'')+'拆 '+T.label(i)+' 临时通路 → '+T.label(chamber)+' 升阶',
+       note:'先确认红剑只移除 '+T.label(i)+'，其余全通。不能单拆就别合环，成功后重新截图。'};
+     return skip('蛇庙的红剑留给临时接路和合环。没有找到能安全移除的接点，先核对实机。');
+   }
+   const buffers=state.goal==='hydra'?T.hydra.inspect(v).tails.flatMap(t=>t.tail):[];
    const pool=[];
    for(const i of v.wave){
      const t=v.t[i],c=board[i];
      // A tentative suggestion must never consume a newly recommended move, a
      // modifier-bearing tile, a connector, a valuable chain or a special room.
-     if(!state.board[i]||i===T.start||i===T.end||i===chamber||T.special.includes(t)||
+     if(buffers.includes(i)||!state.board[i]||i===T.start||i===T.end||i===chamber||T.special.includes(t)||
         t==='vault'||c.lock||c.plus||v.level[i]>1||v.adj[i].length!==1||
-        T.match(state.goal,i,t)||weight(state.goal,t)>=40||
-        state.goal==='snake'&&T.isEdge(i)||state.goal==='queen'&&T.x(i)===4)continue;
+        T.match(state.goal,i,t,v)||weight(state.goal,t)>=40||
+        T.isQueen(state.goal)&&T.x(i)===4)continue;
      const copy=board.slice();copy[i]=null;
      const w=T.build(copy,state.limit);
      if(v.wave.some(j=>j!==i&&(!w.reached[j]||v.t[j]!==w.t[j]||w.level[j]<v.level[j]||w.power[j]<v.power[j])))continue;
@@ -80,16 +87,27 @@ const M=(()=>{
      }
      const upgrade=m.id==='quipolatl';
      if(upgrade||m.id==='juatalotli'){
+       if(['forge','hydra'].includes(state.goal)&&!upgrade&&rows.slice(0,-1).some(q=>q.id==='juatalotli'&&q.kind==='target')&&
+           !state.medals.some(q=>q.id==='juatalotli'&&!q.review&&q.slot>m.slot)){
+         r.note='前面的保护已安排，按视频思路留最后一枚备用。';continue;
+       }
        const list=[];
        for(const i of v.wave){
          const t=v.t[i];
          if(!available(i))continue;
          let score=weight(state.goal,t);
          if(upgrade){
+           if(state.goal==='hydra'&&(t==='corrupt'||t==='alch'||t==='mage'))continue;
+           if(state.goal==='snake'&&t==='alch'&&v.level[i]>=2)continue;
+           if(['forge','hydra'].includes(state.goal)&&t==='smith'&&v.power[i])score+=40;
+           if(state.goal==='snake'&&!T.isEdge(i)&&(t==='mage'||t==='corrupt'))score+=35;
            if(T.road(t)||v.level[i]>=state.limit||t==='sac'||score<20)continue;
            score+=v.level[i]*6+(v.level[i]===state.limit-1?14:0);
          }else{
-           if(T.road(t))score=T.match(state.goal,i,t)?80:0;
+           if(T.road(t))score=T.match(state.goal,i,t,v)?80:0;
+           if(['forge','hydra'].includes(state.goal)&&t==='power')score+=125;
+           if(['forge','hydra'].includes(state.goal)&&i===67&&T.road(t))score+=70;
+           if(state.goal==='snake'&&i===77)continue;
            if(score<20)continue;
            score+=v.level[i]*8+(v.adj[i].length===1?23:0);
          }

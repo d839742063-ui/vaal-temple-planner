@@ -108,7 +108,18 @@ function deal(){
   undo=[];redo=[];editing=false;s=empty(s.goal);
   s.board[23]={t:'arch'};
   if(s.goal==='forge')s.hand=['R15','power','smith','golem','smith','arm'];
-  if(s.goal==='snake')s.hand=['guard','spy','guard','arm','alch','R10'];
+  if(s.goal==='hydra'){
+    s.board.fill(null);s.limit=4;
+    for(const [i,k] of Object.entries(T.templates.hydra))s.board[i]={t:k};
+    for(const i of [72,52,80])s.board[i]=null;
+    s.hand=['arm','guard','alch','arm','spy','arm'];
+    s.medals=[{slot:0,id:'quipolatl',room:'',review:false},{slot:1,id:'juatalotli',room:'',review:false}];
+  }
+  if(s.goal==='snake')s.hand=['golem','smith','R15','mage','corrupt','sac'];
+  if(s.goal==='split'){
+    for(let j=0;j<8;j++)s.board[4+j*9]={t:'R15'};
+    s.board[12]={t:'key'};s.board[79]={t:'prize'};s.board[47]={t:'prize'};s.hand=['R15','R10','R10','guard'];
+  }
   if(s.goal==='queen'){for(let j=3;j<8;j++)s.board[4+j*9]={t:'R5'};s.board[12]={t:'key'};s.hand=['R5','R15','R5','R10','guard','arm'];}
  }
  sel=-1;refresh();
@@ -139,15 +150,16 @@ function help(){
  <p>2　按游戏手牌逐张点选，重复牌可重复点。通路图标始终按菱形游戏视角录入。亮金编号为本轮建议，暗色图标为参考位，参考位上的十字表示任意可行通路。</p>
  <p>3　每在游戏放好一张，就确认一步。点右侧步骤可定位，点手牌可手选位置。若游戏不亮，选「这格放不了」排除这一卡和格子的组合，本轮可随时恢复。</p>
  <p>4　关庙后点「结束本轮」，擦掉瓦解的格子，补录新通路和特殊房，再点完成。禁放跨轮保留，保护标记和临时排除只保留当轮。Ctrl + Z 撤销，Ctrl + Y 重做。</p>
- <h3>三种目标</h3>`+Object.values(modes).map(([n,k,d,t,time])=>'<p><b>'+n+'　'+time+'</b>　'+d+'</p>').join('')+`
- <p>铁匠庙可先保发电机及供电主路。通货模式默认不新增回路，不自动执行视频中临时合环再拆路的操作。拆房、重抽、秘藏、献祭及升阶后，按实际结果校准。女王模式只判断路线，仍需完成皇家谒见厅。</p>
+ <h3>五套搭法 · 点盘面上方的「搭法图解」分步查看</h3>`+Object.values(modes).map(([n,k,d,t,time])=>'<p><b>'+n+'　'+time+'</b>　'+d+'</p>').join('')+`
+ <p>九头蛇取自 Milkybk 0.5 的思路。五路铁匠搭配一路发电机。缓冲数字为末端铁匠或发电机以外的连续普通房间数。横线表示支链未成形，问号表示有分叉要核对。数字只描述盘面，不预测实际瓦解数量和收益。</p>
+ <p>铁匠庙可先保发电机及供电主路。通货蛇庙通常不新增回路。只有识别到可用红剑、献祭室可升阶且模拟能安全拆开临时路时，才建议临时合环。核对亮格和拆除预览后手动操作。拆房、重抽、秘藏、献祭及升阶后，按实际结果校准。女王的连排和分组模式会按实际秘藏的位置试算支路，仍需完成皇家谒见厅。</p>
  <h3>计算范围</h3><p>按四向相邻、路卡朝向、房间组合、供能和目标位置筛选，保留一批较优顺序继续试算。仅规划已输入的牌，可建议少放。无法保证未来随机来牌下的最少轮数，也不预测实际瓦解或收益。</p>
  <p>默认最高 Ⅲ 阶，点左下角切换「超凡进展」Ⅳ 阶。供电按通路距离 3 / 4 / 5 步估算，Ⅳ 阶暂按 5 步。相邻转化、重复连接及高阶边界请核对游戏预览。特殊奖励仅作位置标记。</p>
  <p>${desktopCapture?'截图和计算都在本机完成。助手只给出建议，放牌请在游戏中手动完成。':'工具离线计算，手动录入，不读取游戏。'}建议定期在「存档」导出 JSON。桌面版与单独打开的 HTML 版可用此文件互转。</p>
  <h3>纹章和献祭</h3><p>展开右侧纹章栏再截图。在「纹章」页核对编号、类型和送房房型。送房会参与落点计算，升阶和保护在放牌后、开庙前处理。重掷后重新截图。红剑「献祭间」会移除房间来升级献祭室，请核对实际亮格和拆除预览，未确认前不会更改盘面。</p>
  <p>「牺牲祭坛」是Ⅰ阶献祭室，全庙只放一座。首次放下后留意红剑操作卡，后续能否继续献祭以发牌为准。献祭室能帮助相邻的发电机、奇术师和腐化之室升阶。若要升级献祭室本身，优先献祭不影响连通、供电和升阶的闲置末端格。</p>
  <h3>版本更新</h3><p>安装版启动时会在后台检查 GitHub 更新，新版下载并校验后在下次打开时安装。从 Windows 开始菜单打开「瓦尔神庙助手 → 检查更新」，可以立即检查或关闭自动更新。<a target="_blank" rel="noopener noreferrer" href="https://github.com/d839742063-ui/vaal-temple-planner/releases/latest">查看新版 ↗</a></p>
- <h3>依据与版本</h3><p><a target="_blank" rel="noopener noreferrer" href="https://www.bilibili.com/video/BV1fACeznELt/">一般民众甲 · 三种神庙示范 ↗</a>　<a target="_blank" rel="noopener noreferrer" href="https://poe2.qq.com/webplat/info/news_version3/61550/61917/61920/m22869/202612/994237.shtml">国服 1.0 蓝贴 ↗</a></p>
+ <h3>依据与版本</h3><p><a target="_blank" rel="noopener noreferrer" href="https://www.bilibili.com/video/BV1fACeznELt/">一般民众甲 · 三种神庙示范 ↗</a>　<a target="_blank" rel="noopener noreferrer" href="https://www.bilibili.com/video/BV1cgJW6pENL/">Milkybk · 九头蛇与速刷女王 ↗</a>　<a target="_blank" rel="noopener noreferrer" href="https://poe2.qq.com/webplat/info/news_version3/61550/61917/61920/m22869/202612/994237.shtml">国服 1.0 蓝贴 ↗</a></p>
  <p><a target="_blank" rel="noopener noreferrer" href="https://poe2db.tw/cn/Atziris_Temple">国服房间资料 ↗</a>　<a target="_blank" rel="noopener noreferrer" href="https://www.poe2wiki.net/wiki/Temple_of_Atziri">社区规则 ↗</a>　<a target="_blank" rel="noopener noreferrer" href="https://exiledb.com/tools/temple">ExileDB ↗</a></p>`);
 }
 function action(a){
@@ -157,6 +169,7 @@ function action(a){
  case 'goal':if(s.goal!==k)update(()=>s.goal=k);break;
  case 'demo':deal();break;
  case 'help':help();break;
+ case 'guide':showRouteGuide();break;
  case 'text':paste();break;
  case 'medals':editMedals();break;
  case 'useMedal':confirmSpecial(+k);break;

@@ -19,7 +19,7 @@ for(let n=0;n<5;n++){await wait();await a('confirm');}
 assert.equal((await read()).s.hand.length,0);
 await a('round');await apply();assert.equal((await read()).s.round,2);
 await cell(57);await a('pick/arch');await cell(8);await cell(6);assert.equal((await read()).s.board[8],null);
-await a('pick/level');await cell(66);await p.check('#protected');await apply();assert.ok((await read()).s.board[66].lock);
+await a('pick/level');await cell(75);await p.check('#protected');await apply();assert.ok((await read()).s.board[75].lock);
 await a('pick/stop');await cell(2);await a('edit');assert.ok((await read()).s.blocked.includes(2));
 await a('file');await p.setInputFiles('#import',{name:'test.json',mimeType:'application/json',buffer:fs.readFileSync(f)});await apply();
 assert.equal((await read()).s.hand.length,5);await a('demo');await a('confirm');await a('demo');assert.equal((await read()).s.used.length,1);
@@ -27,7 +27,7 @@ await a('wipe');await a('pick/smith');await a('pick/smith');await a('pick/arm');
 await a('sel/0');await p.locator('.lit').first().click();await apply();assert.deepEqual((await read()).s.hand,['arm']);
 await a('level');assert.equal((await read()).s.limit,4);
 await a('layout');assert.ok(await p.locator('.square').count());await a('layout');
-for(const g of ['queen','snake','forge']){
+for(const g of ['queen','split','snake','hydra','forge']){
  await a('goal/'+g);await a('demo');let ex=await read();
  assert.ok(ex.plan.length>0);console.log(g,ex.plan.map(o=>o.k+'@'+o.i));await p.mouse.move(0,0);await p.waitForTimeout(150);
  await p.screenshot({path:'核验/'+g+'.png',fullPage:true});

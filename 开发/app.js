@@ -2,9 +2,11 @@
 const T=Temple,$=id=>document.getElementById(id),N=k=>names[k][0],C=k=>names[k][2],S=k=>names[k][3];
 const cards=[...T.types,...roadOrder],rooms=[...cards,...T.extras,...T.special],slot='vaal-planner.v1';
 const modes={
- forge:['铁匠庙','smith','沿中路铺通路，优先保住发电机。两侧用青铜工坊、魔像工坊、青铜工坊连成一排。','先铺中路，给铁匠供电','03:24'],
- queen:['女王速刷','cmd','先向 E1 铺路，接到筑师拿钥匙房。留出女王前方的 3×3 区域，尽量同轮接通钥匙房与女王。','接通筑师、钥匙房与女王','01:55'],
- snake:['通货长链','snake','从入口向两侧沿外圈接长链，优先稀有怪与掉落加成。中间留给缓冲房，避免主链形成回路。','沿两侧延伸，避免闭环','05:35']
+ forge:['铁匠庙','smith','主路从 E9 铺到 E3。发电机靠 E8，两侧用铁匠、魔像、铁匠向外延伸。','保发电机和五个供电铁匠位','03:24'],
+ hydra:['九头蛇','golem','五条铁匠链配一条发电机链。追踪十间铁匠的进度，优先补缓冲最少的链尾。','分开建六条支链，留出末端缓冲','05:50'],
+ queen:['女王连排','cmd','沿 E 列接女王。两侧按列留给秘藏，需要哪一间就从主路补短支线。','奖励沿列放，目标出现后接短路','01:55'],
+ split:['女王分组','prize','沿 E 列接女王。外侧隔行留秘藏位，按小组独立接路，减少成片瓦解的风险。','奖励隔行放，按组接支线','02:38'],
+ snake:['通货蛇庙','snake','左侧从魔像起手，右侧从通路接奇术师。先分两路，确认有安全拆口再合环。','两路沿边推进，拆掉临时路后转内圈','05:35']
 };
 function empty(goal='forge'){
  const board=Array(81).fill(null);board[T.start]={t:'R15'};
@@ -92,6 +94,17 @@ function hintText(){
  if(plan.length)return '<b>'+T.label(plan[0].i)+'</b>　'+detail(plan[0]);
  return '<b>'+modes[s.goal][0]+'</b>　'+modes[s.goal][3];
 }
+function simBoard(state,steps){
+ const copy=state.board.slice();for(const {i,k} of steps)copy[i]={t:k};
+ return copy;
+}
+function routeInfo(state,steps=[],main=false){
+ const v=T.build(simBoard(state,steps),state.limit),r=T.report(state,v);
+ const bars=r.buffers?'<div class="hydraBuffers" title="每个数字是最后一间铁匠或发电机后，已接上的连续缓冲房数量。短横线表示未成形，问号表示分叉待核对。">缓冲 '+r.buffers.map(a=>'<em class="'+(a.weak?'low':'')+'">'+a.name+' '+a.n+'</em>').join('')+'</div>':'';
+ const cut=T.cutSite(state,v,simBoard(state,steps));
+ const tip=cut>=0?'先核对红剑能否只拆 '+T.label(cut)+'。拆完重新截图，别继续放牌。':r.next;
+ return '<div class="routeInfo"><div>'+(main?btn('guide',icon('layers',15)+' 搭法图解','guideOpen'):'')+'<b>'+(steps.length?'按推荐放完 · ':'')+r.progress+'</b></div><span>'+tip+'</span>'+bars+'</div>';
+}
 function preview(n=plan.length){
  const b=s.board.slice();
  for(const {i,k} of plan.slice(0,n))b[i]={t:k};
@@ -100,12 +113,30 @@ function preview(n=plan.length){
 function detail({k,i}){
  const before=preview(Math.max(0,plan.findIndex(m=>m.i===i)));
  const ns=T.around[i],t=before.t;
+ if(s.goal==='snake'){
+   const after=preview(plan.findIndex(m=>m.i===i)+1);
+   if(after.loops>before.loops)return '临时合环。先看「纹章」确认可单拆 '+T.label(T.cutSite(s,after,simBoard(s,plan)))+'，否则保留缺口。';
+   if(i===77&&T.road(k))return '右路的临时通路。外圈接通前保留，等红剑拆路。';
+   if(i===75&&k==='golem')return '左链从魔像起手，沿 C9 往左接铁匠。';
+   if(T.road(k)&&T.x(i)!==4)return '从内侧给外圈提供临时接点，留意红剑和拆除预览。';
+   if(!T.isEdge(i)&&T.joined(before)&&T.match('snake',i,k))return '从右侧向内续接单链，不填回 F9。';
+ }
  if(k==='sac')return '放置献祭室后查看新发的红剑「献祭间」，出现时重新截图。';
- if(s.goal==='queen'){
+ if(T.isQueen(s.goal)){
+   if(ns.some(j=>t[j]==='prize'))return s.goal==='split'?'单独接入这一组秘藏，留出组间空位。':'从中路接向已标记的秘藏奖励房。';
    if(i===T.end)return '接通女王门前。进门还需要完成皇家谒见厅。';
    if(ns.includes(view.key))return '接入钥匙房，进庙时先完成皇家谒见厅。';
    if(ns.includes(view.arch)&&view.key<0)return '连通筑师，可争取下一次的秘藏房。';
    return T.x(i)===4?'沿中路向女王延伸，留出两侧空间。':'从主路分支连接目标，避开中央通道。';
+ }
+ if(s.goal==='hydra'){
+   const h=T.hydra.inspect(before);
+   const tail=ns.map(a=>h.tips.get(a)).find(a=>a&&T.link(before.t[a.tip],k));
+   if(tail)return '补 '+T.label(tail.root)+' 支链的缓冲。末端混搭，方便下轮接不同的牌。';
+   if(k==='power')return '保住发电机，供电给靠近中路的五间铁匠。';
+   if(k==='smith'||k==='golem')return '按铁匠、魔像、铁匠排成一条支链，外端预留仓库。';
+   if(T.road(k))return '先铺中间的供电通路，多余通路向上延伸。';
+   return '给主路加缓冲，不把各条支链连成环。';
  }
  if(s.goal==='forge'){
    if(k==='power')return '从通路供电，让附近青铜工坊有机会再升一阶。';
@@ -115,11 +146,11 @@ function detail({k,i}){
  }
  if(k==='spy'&&ns.some(j=>t[j]==='guard')||k==='guard'&&ns.some(j=>t[j]==='spy'))return '密探与护卫间相邻，转军团兵营增加稀有怪。';
  if(k==='arm'&&ns.some(j=>t[j]==='smith'))return '借青铜工坊升级仓库，继续接护卫间或炼金。';
- if(s.goal==='snake')return T.isEdge(i)?'沿外圈继续铺单链，不新增回路。':'利用内圈补缓冲房，避免主链成环。';
+ if(s.goal==='snake')return T.isEdge(i)?'沿外圈延伸，留意下一步是否需要临时接路。':'利用内圈补缓冲房，避免主链成环。';
  return '补齐侧翼的相邻组合，保留主通路。';
 }
 function board(){
- const g=s.goal,temp=T.templates[g],picked=sel>=0?s.hand[sel]:null;
+ const g=s.goal,temp=T.template(g,view),picked=sel>=0?s.hand[sel]:null;
  const opts=picked?T.allowed(s,view,picked):[],previews=editing||picked?[]:plan;
  const steps=new Map(previews.map(({i,k},j)=>[i,{k,n:j+1}]));
  const place=i=>square?[10+T.x(i)*10,10+T.y(i)*10]:[50+(T.x(i)-T.y(i))*5.3,50+(T.x(i)+T.y(i)-8)*5.3];
@@ -157,8 +188,8 @@ function board(){
 function summary(){
  const sim=plan.length>0&&sel<0, v=sim?preview():view;
  const count=k=>v.wave.filter(i=>v.t[i]===k).length;
- const msg=s.goal==='forge'?'铁匠 '+count('smith')+'　供电 '+v.wave.filter(i=>v.t[i]==='smith'&&v.power[i]).length+'　Ⅲ 阶以上 '+v.wave.filter(i=>v.t[i]==='smith'&&v.level[i]>=3).length:
- s.goal==='queen'?'筑师 '+(v.arch<0?'未标':v.reached[v.arch]?'已通':T.label(v.arch))+'　钥匙 '+(v.key<0?'未标':v.reached[v.key]?'已通':T.label(v.key))+'　女王 '+(v.queen?'已通':'未通'):
+ const msg=['forge','hydra'].includes(s.goal)?'铁匠 '+count('smith')+'　供电 '+v.wave.filter(i=>v.t[i]==='smith'&&v.power[i]).length+'　Ⅲ 阶以上 '+v.wave.filter(i=>v.t[i]==='smith'&&v.level[i]>=3).length:
+ T.isQueen(s.goal)?'筑师 '+(v.arch<0?'未标':v.reached[v.arch]?'已通':T.label(v.arch))+'　钥匙 '+(v.key<0?'未标':v.reached[v.key]?'已通':T.label(v.key))+'　女王 '+(v.queen?'已通':'未通'):
  '军团 '+count('legion')+'　炼金 '+count('alch')+'　回路 '+v.loops;
  return (sim?'<b style="color:#80d9c0">预计</b>　':'')+msg;
 }
@@ -166,14 +197,15 @@ function notes(){
  let a=[];const v=sel<0&&plan.length?preview():view;
  const isolated=v.occupied.filter(i=>!v.reached[i]&&!T.special.includes(v.t[i]));
  if(isolated.length)a.push('有 '+isolated.length+' 个普通格未接入门厅');
- if(s.goal==='queen'){
+ if(T.isQueen(s.goal)){
   if(view.key<0&&view.arch<0)a.push('请在盘面标记筑师或钥匙房');
   if(v.key>=0&&v.reached[v.key]&&!v.queen)a.push('只通钥匙房，关庙后可能失去钥匙房');
   if(!view.queen&&v.queen&&v.key>=0&&v.reached[v.key])a.push('按此方案接通两处后，先完成钥匙房');
   if(view.queen&&view.key>=0&&view.reached[view.key])a.push('两处都已通，进庙先完成皇家谒见厅');
   if(v.queen&&v.key<0)a.push('完成皇家谒见厅后才能进女王房');
  }
- if(s.goal==='snake'&&view.loops)a.push('现有盘面存在回路，请核对连线');
+ if(s.goal==='snake'&&view.loops&&T.cutSite(s,view,s.board)<0)a.push('现有盘面存在回路，请核对连线');
+ if(s.goal==='snake'&&v.wave.some(j=>v.t[j]==='alch'&&v.level[j]>=3))a.push('高阶炼金房使用装置可能瓦解，核对通行和奖励');
  return a.join(' · ');
 }
 function result(){
@@ -237,5 +269,6 @@ function paint(){
  $('undo').innerHTML=icon('undo');$('redo').innerHTML=icon('redo');$('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
  $('layout').innerHTML=icon('grid',16)+(square?' 菱形':' 方格');
  $('edit').className=editing?'active':'';$('edit').innerHTML=icon(editing?'ok':'edit',16)+(editing?' 完成校准':' 校准盘面');
+ $('buildGuide').innerHTML=routeInfo(s,sel<0&&!editing?plan:[],true);
  palette();board();result();
 }

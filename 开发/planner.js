@@ -13,30 +13,54 @@ const special=['arch','key','prize'],extras=['legion','asc'];
 const up={guard:['cmd','arm','spy','flesh'],cmd:['guard','asc'],arm:['smith','alch'],smith:['golem'],power:['mage','sac'],legion:['arm','spy','flesh'],flesh:['doc'],doc:['flesh'],asc:['flesh'],alch:['mage'],mage:['sac'],corrupt:['mage','sac']};
 const link=(a,b)=>!!a&&!!b&&(road(a)||road(b)||special.includes(a)||special.includes(b)||up[a]?.includes(b)||up[b]?.includes(a));
 const points={smith:1,golem:2,flesh:1,asc:1};
-function makeTemplates(){
- const forge={},queen={},snake={};
- for(let r=0;r<9;r++)queen[pos(4,r)]='R15';
- for(let r=3;r<9;r++){
-   forge[pos(4,r)]='R15';
-   for(const side of [-1,1]){
-     let line=['smith','golem','smith','arm'];
-     if((r===8&&side<0)||(r===5&&side>0))line=['power','mage','alch','arm'];
-     if((r===6&&side<0)||(r===4&&side>0))line=['guard','cmd','guard','arm'];
-     line.forEach((t,j)=>forge[pos(4+side*(j+1),r)]=t);
-   }
- }
- snake[start]='R15';
- for(const s of [-1,1]){
-  const track=[];
-  for(let d=1;d<=4;d++)track.push(pos(4+s*d,8));
-  for(let r=7;r>=0;r--)track.push(pos(4+4*s,r));
-  for(let d=3;d>=1;d--)track.push(pos(4+s*d,0));
-  const seq=s<0?['guard','cmd','guard','arm','alch','mage','corrupt','sac','mage','alch','arm','guard','spy','guard','arm']:['R15','alch','arm','guard','spy','guard','arm','alch','mage','power','mage','alch','arm','guard','cmd'];
-  track.forEach((i,n)=>snake[i]=seq[n]);
- }
- return {forge,queen,snake};
+// Timed layouts from BV1fACeznELt. A reference is not a source of real cards.
+const Q=typeof module==='undefined'?QueenRoute:require('./queen.js');
+const guide=typeof module==='undefined'?makeRouteGuide:require('./guide-data.js');
+const isQueen=g=>g==='queen'||g==='split';
+const at=a=>pos(a.charCodeAt(0)-65,+a[1]-1);
+const cells=list=>list.split(' ').map(at);
+const coords=(keys,values)=>Object.fromEntries(cells(keys).map((i,n)=>[i,values[n]]));
+const mirror=i=>pos(8-x(i),y(i));
+const closeSmith=cells('D9 D8 D7 F9 F7');
+const forgeAxis=cells('E9 E8 E7 E6 E5 E4 E3');
+const left=cells('D9 C9 B9 A9 A8 A7 A6 A5 A4 A3 A2 A1 B1 C1 D1 E1');
+const right=cells('F9 G9 H9 I9 I8 I7 I6 I5 I4 I3 I2 I1 H1 G1 F1');
+const inner=cells('G8 G7 H7 H6 H5 H4 H3 H2 G2 F2 E2 D2 C2 B2');
+const rim=[...left,...right.slice().reverse()];
+const forge={
+ ...Object.fromEntries(forgeAxis.map(i=>[i,'R15'])),
+ ...coords('D9 C9 B9 A9 F9 G9 H9 I9',Array(2).fill(['smith','golem','smith','arm']).flat()),
+ ...coords('D8 C8 B8 A8 F8 G8 H8 I8',['smith','golem','smith','guard','power','mage','alch','guard']),
+ ...coords('D7 C7 B7 A7 F7 G7 H7',['smith','golem','arm','guard','smith','golem','smith']),
+ ...coords('C6 B6 A6 H6 I6',['smith','arm','guard','arm','guard'])
+};
+const snake={
+ [start]:'R15',
+ ...Object.fromEntries(left.map((i,j)=>[i,j<12?(j%2?'smith':'golem'):['arm','alch','mage','corrupt'][j-12]])),
+ ...Object.fromEntries(right.map((i,j)=>[i,j===0?'R15':j===3?'sac':j<3?['','mage','corrupt'][j]:j%2?'corrupt':'mage'])),
+ ...Object.fromEntries(inner.map((i,j)=>[i,j<7?['alch','arm','guard','spy','guard','arm','guard'][j]:j%2?'cmd':'guard']))
+};
+const hydra=(typeof module==='undefined'?createHydra:require('./hydra.js'))({at,cells,mirror,flipped,around,road,mask,link,special,label,x,y,types});
+const templates={forge,...Q.templates(),snake,hydra:hydra.layout};
+const otherForge=Object.fromEntries(Object.entries(forge).map(([i,t])=>[mirror(+i),t]));
+const routeGuide=goal=>guide(goal,templates);
+const rightGen=at('F8'),leftGen=at('D8'),bridge=at('F9');
+function flipped(v){
+ if(v.t[rightGen]==='power')return false;
+ if(v.t[leftGen]==='power')return true;
+ const unavailable=i=>v.t[i]||road(v.t[67])&&!(mask(v.t[67])&(i===leftGen?8:2));
+ return !!unavailable(rightGen)&&!unavailable(leftGen);
 }
-const templates=makeTemplates();
+function template(g,v){
+ if(g==='hydra'&&v)return hydra.access(v).layout;
+ if(g==='forge'&&v&&flipped(v))return otherForge;
+ if(g==='snake'&&v&&joined(v)&&!v.t[bridge]){
+   const copy={...snake};delete copy[bridge];
+   for(const i of inner)if(armDetour(i)&&!v.t[i]&&!legal(v,i,'cmd')&&legal(v,i,'arm'))copy[i]='arm';
+   return copy;
+ }
+ return templates[g];
+}
 function build(board,limit=3) {
  const raw=board.map(c=>c?.t||''),t=raw.slice(),adj=Array(81),occupied=[],level=new Uint8Array(81),power=new Uint8Array(81);
  const near=(i,k)=>around[i].some(j=>t[j]===k);
@@ -92,6 +116,10 @@ function legal(v,i,k){
  if(i===start)return road(k)?!!(mask(k)&4):true;
  const ns=around[i],T=v.t;
  if(road(k))return ns.some(j=>v.reached[j]&&road(T[j])&&(mask(k)&(1<<dirs[i].indexOf(j))));
+ // The video merges the two saturated ends at F1. Treat this exceptional
+ // merge as conditional on the in-game highlight. The solver also simulates
+ // an immediate cut and requires a real, usable sacrifice card.
+ if(k==='mage'&&i===5&&canMerge(v))return true;
  if(k==='spy'&&ns.some(j=>T[j]==='guard'&&v.adj[j].some(u=>T[u]==='cmd')))return false;
  let final=k;
  if(k==='guard'){if(ns.some(j=>T[j]==='flesh'))final='asc';else if(ns.some(j=>T[j]==='spy'))final='legion';}
@@ -114,7 +142,7 @@ function legal(v,i,k){
  return false;
 }
 const isEdge=i=>x(i)===0||x(i)===8||y(i)===8||y(i)===0;
-function match(g,i,k){const a=templates[g][i];return a&&(a===k||road(k)&&road(a));}
+function match(g,i,k,v){const a=template(g,v)[i];return a&&(a===k||road(k)&&road(a));}
 function gap(v,goal){if(goal<0)return 0;if(v.reached[goal])return 0;let d=dist(start,goal)+1;for(const a of v.wave)if(!special.includes(v.t[a]))d=Math.min(d,dist(a,goal));return d;}
 function target(v){return v.key>=0?v.key:v.arch;}
 // Route around an occupied middle lane. Reverse BFS returns only the nearest
@@ -123,7 +151,7 @@ function detour(v,s) {
  if(s.goal==='snake'||!v.t[start])return null;
  let r=8;
  while(r>=0&&v.reached[pos(4,r)]&&road(v.t[pos(4,r)]))r--;
- const low=s.goal==='forge'?3:0;
+ const low=s.goal==='forge'?2:s.goal==='hydra'?4:0;
  if(r<low)return null;
  const closed=i=>v.t[i]||s.blocked.includes(i);
  if(!closed(pos(4,r)))return null;
@@ -138,30 +166,170 @@ function detour(v,s) {
  }
  return sites;
 }
-function quick(v,g,k,i,bypass){
- let pts=0,mid=x(i)===4,rs=road(k),linked=0,tail=0,fit=match(g,i,k);
- const ns=around[i];
- for(const j of ns)if(v.reached[j]&&link(k,v.t[j])){linked++;tail=Math.max(tail,v.depth[j]);}
- const loop=Math.max(0,linked-1);
- if(i===start)return rs?90+(g==='forge'&&(mask(k)&8)?5:0):-130;
- if(bypass?.includes(i))return rs?46:-115;
- if(g==='forge'){
-   if(templates.forge[i]==='power'&&k!=='power'&&!v.t.includes('power'))return -140;
-   if(templates.forge[i]==='smith'&&Math.abs(x(i)-4)===1&&k!=='smith'&&k!=='power')return -120;
-   if(mid&&y(i)>=3)return rs?48-10*loop+(i===pos(4,5)&&(mask(k)&2)?6:0):-130;
-   if(fit)pts+=27;
-   if(y(i)>=3&&!mid){
-    if(rs)pts-=42;
-    else if(!fit)pts-=24;
-    if(k==='smith')pts+=17;
-    if(k==='power')pts+=v.t.includes('power')?4:12;
-    if(k==='golem'&&ns.some(j=>v.t[j]==='smith'))pts+=19;
-    if(k==='arm'&&ns.some(j=>v.t[j]==='smith'))pts+=10;
-    if(k==='smith'&&Math.abs(x(i)-4)===1)pts+=9;
-   }else pts+=rs?12:7;
-   pts-=loop*18;
-   if(i===end)pts-=75;
- }else if(g==='queen'){
+function forgeScore(v,k,i){
+ const j=flipped(v)?mirror(i):i,expected=forge[j],rs=road(k);
+ if(forgeAxis.includes(j)){
+   if(!rs)return -Infinity;
+   if(j===67)return 85+(mask(k)&2?16:mask(k)&8?13:0);
+   return y(j)>=4?62:39;
+ }
+ if(k==='power'&&j===rightGen)return 128;
+ if(expected===k){
+   if(closeSmith.includes(j))return 86;
+   if(k==='golem'||k==='mage')return 84;
+   if(k==='arm'&&y(j)===8)return 64;
+   return 51;
+ }
+ // Reserve the main cluster. A generator on a different exit is a fallback
+ // when the centre path has no suitable side outlet, or is not in hand yet.
+ if(k==='power'&&!v.t.includes(k)&&Math.abs(x(i)-4)===1&&y(i)>=4){
+   if(y(i)===5)return 45;
+   if(closeSmith.includes(j)&&v.t[start]&&v.t[67])return -Infinity;
+   return 25;
+ }
+ if(expected){
+   if(v.t.includes('power')&&j===rightGen&&k==='smith')return 35;
+   if(j===rightGen||closeSmith.includes(j)||expected==='golem'||expected==='smith')return -Infinity;
+   return rs?-50:-8;
+ }
+ if(y(j)<=3&&j!==end){
+   if(rs)return x(j)>0&&x(j)<8&&y(j)>0?28:11;
+   return isEdge(j)?17:4;
+ }
+ if(j===end)return -Infinity;
+ if(y(j)===4)return rs?9:4;
+ return rs?-32:-12;
+}
+function joined(v){
+ return rim.slice(0,-1).every((a,n)=>v.reached[a]&&v.adj[a].includes(n===0?start:rim[n-1]));
+}
+function canMerge(v){
+ return !v.t[5]&&!v.loops&&road(v.t[bridge])&&rim.every(i=>i===5||i===bridge||v.reached[i]&&v.t[i]===snake[i]);
+}
+const armDetour=i=>i===at('F2')||i===at('B2');
+const snakeMatch=(v,i)=>v.raw[i]===snake[i]||armDetour(i)&&v.t[i]==='arm'||snake[i]==='guard'&&['legion','asc'].includes(v.t[i])||i===bridge&&road(v.t[i]);
+const pathCount=(v,line)=>{let n=0;while(n<line.length&&v.reached[line[n]]&&snakeMatch(v,line[n]))n++;return n;};
+function readySword(s,v){
+ const c=v.t.indexOf('sac');
+ return !!s.sacrifices&&!s.sacReview&&!s.redraw&&c>=0&&v.reached[c]&&v.level[c]<s.limit;
+}
+// A loop is usable only if removing one specific temporary Path leaves the
+// entire live chain and every existing upgrade intact. Never spend a lock.
+function cutSite(s,v,board){
+ if(s.goal!=='snake'||v.loops!==1||!readySword(s,v))return -1;
+ const options=[];
+ if(joined(v))options.push(bridge);
+ for(const a of rim){
+   if(!['golem','mage','smith'].includes(v.t[a])||v.t[a]!==snake[a])continue;
+   for(const b of v.adj[a]){
+     if(b!==start&&b!==bridge&&(!isEdge(b)||b===at('A7'))&&road(v.t[b]))options.push(b);
+   }
+ }
+ for(const i of new Set(options)){
+   if(!road(v.t[i])||board[i].lock||board[i].plus||v.adj[i].length!==2)continue;
+   const copy=board.slice();copy[i]=null;
+   const after=build(copy,s.limit);
+   if(after.loops||v.wave.some(j=>j!==i&&(!after.reached[j]||after.t[j]!==v.t[j]||after.level[j]<v.level[j]||after.power[j]<v.power[j])))continue;
+   return i;
+ }
+ return -1;
+}
+const stageCache=new WeakMap();
+function chainStage(v){
+ if(stageCache.has(v))return stageCache.get(v);
+ const l=pathCount(v,left),r=pathCount(v,right),linked=joined(v);
+ // Roads approach the outside corner from inside the board. Do not build
+ // through the outer strand merely because the next room cannot attach.
+ const support=new Set();
+ if(l>=1&&l<3)for(const i of cells('E8 E7 D7 C7 B7 B8'))support.add(i);
+ if(l>=3&&l<5)for(const i of cells('E8 E7 D7 C7 B7 A7'))support.add(i);
+ if(r>=5&&r<11)for(const i of cells('E8 E7 E6 F6 G6 G5 G4 G3 G2 H'+(r<7?6:r<9?4:2)))support.add(i);
+ if(l>=5&&l<11)for(const i of cells('E8 E7 D7 C7 C6 C5 C4 C3 C2 B'+(l<7?6:l<9?4:2)))support.add(i);
+ const stage={l,r,linked,support};stageCache.set(v,stage);return stage;
+}
+function sideBroken(v,i){
+ return (left.includes(i)?left:right).some(a=>v.reached[a]&&!snakeMatch(v,a)&&!road(v.t[a]));
+}
+function snakeScore(v,k,i){
+ const rs=road(k),{l,r,linked,support}=chainStage(v);
+ if(i===bridge&&linked)return -Infinity;
+ if(i===5&&k==='mage'&&canMerge(v))return 195;
+ if(i===left[l]&&k===snake[i])return 128;
+ if(i===right[r]&&(k===snake[i]||i===bridge&&rs))return i===bridge?104:123;
+ if(linked&&i===inner[pathCount(v,inner)]){
+   if(k===snake[i])return 119;
+   if(armDetour(i)&&k==='arm'&&!legal(v,i,'cmd'))return 110;
+ }
+ if(support.has(i)&&rs)return 54;
+ if(i===at('G4')&&!v.t.includes('arch'))return -Infinity;
+ if(isEdge(i)){
+   // Allow an existing off-template strand to continue, but never start one
+   // by consuming the two empty gate positions with unrelated rooms.
+   if(i===bridge||i===left[0])return -Infinity;
+   if(snake[i]===k&&sideBroken(v,i))return 65;
+   if(!rs&&sideBroken(v,i)&&['guard','cmd','arm','spy','alch','mage','corrupt','smith','golem'].includes(k))return 21;
+   return -Infinity;
+ }
+ if(inner.includes(i)){
+   if(linked&&snake[i]===k&&v.t[inner[pathCount(v,inner)]])return 47;
+   if(!linked&&rs&&y(i)<=5&&x(i)===7&&r>=5)return 14;
+   return -Infinity;
+ }
+ if(k==='sac')return -Infinity;
+ if(y(i)===7&&(x(i)===3||x(i)===5))return -Infinity;
+ if(rs)return x(i)===4?30:12;
+ if(support.has(i)||x(i)===4&&y(i)>=5)return -Infinity;
+ return ['smith','golem','mage','corrupt'].includes(k)?-7:10;
+}
+function report(s,v){
+ if(isQueen(s.goal))return Q.report(s,v);
+ if(s.goal==='hydra')return hydra.report(s,v);
+ if(s.goal==='forge'){
+   const flippedBoard=flipped(v),gen=flippedBoard?leftGen:rightGen;
+   const cluster=closeSmith.map(i=>flippedBoard?mirror(i):i);
+   const count=cluster.filter(i=>v.reached[i]&&v.t[i]==='smith'&&v.power[i]).length;
+   const missing=forgeAxis.find(i=>!v.reached[i]||!road(v.t[i]));
+   const powered=v.wave.find(i=>v.t[i]==='power');
+   const progress='中路 '+forgeAxis.filter(i=>v.reached[i]&&road(v.t[i])).length+'/7 · 核心供电 '+count+'/5';
+   let next;
+   const low=cluster.find(i=>!v.t[i]&&!s.blocked.includes(i));
+   if(missing===start||missing===67)next='先把通路接到 E8，优先留侧向出口给发电机。';
+   else if(powered==null)next=legal(v,gen,'power')&&!s.blocked.includes(gen)?'预留 '+label(gen)+' 给发电机，另一侧接铁匠、魔像、铁匠。':'E8 两侧出口受限，换可亮起的供电位，别堵中路。';
+   else if(count<5&&low!=null)next='保住 '+label(powered)+' 发电机。优先补 '+label(low)+' 附近的铁匠和魔像。';
+   else if(count<5)next='核对供电距离和已占位置。优先保发电机，补邻接奇术师。';
+   else next='五个核心铁匠已供电。优先保护电源，多余通路铺在上方作缓冲。';
+   return {progress,next};
+ }
+ const {l,r,linked}=chainStage(v),n=pathCount(v,inner);
+ const progress=linked?'外圈已接 · 内链 '+n+'/'+inner.length:'左链 '+l+'/'+left.length+' · 右链 '+r+'/'+right.length;
+ const gap=[left[l],right[r]].find(i=>i!=null&&(s.blocked.includes(i)||v.t[i]&&!snakeMatch(v,i)));
+ const waiting=[left[l],right[r]].find(i=>i!=null&&!v.t[i]&&['golem','mage'].includes(snake[i])&&!legal(v,i,snake[i]));
+ let next;
+ if(v.loops)next='已有回路。按拆除预览检查是否可断开临时通路，先别加新环。';
+ else if(linked)next=n<inner.length?'保持 F9 空位。从 G9 向内绕，核对 '+label(inner[n])+' 的衔接，中央放缓冲房。':'外圈和内链已接。中央补缓冲，主链慎用会使房间瓦解的装置。';
+ else if(gap!=null)next=label(gap)+' 与示范不符或被禁放。保留原盘，沿可用链尾续接。';
+ else if(canMerge(v)&&(s.board[bridge]?.lock||s.board[bridge]?.plus))next='F9 已标纹章，保留 F1 缺口。先核对 F9 是否可以拆除。';
+ else if(canMerge(v)&&readySword(s,v))next='只在 F1 亮格、能单拆 F9 时用奇术师合环。成功后立即核对拆路。';
+ else if(l+r>=30)next='先留合环缺口。需要红剑和可升阶的献祭室，确认能单拆 F9 再接。';
+ else if(waiting!=null)next=label(waiting)+' 暂不能直连。先铺内侧临时通路，缺红剑时保持缺口。';
+ else if(l<2)next='从 D9 魔像、C9 铁匠起手。右路 F9 留通路，G9 接奇术师。';
+ else next='左侧交替接魔像和铁匠，右侧交替接奇术师和腐化。中间留缓冲。';
+ return {progress,next};
+}
+function quick(s,v,k,i,bypass){
+ const g=s.goal,mid=x(i)===4,rs=road(k);
+ if(i===start)return rs?90:-Infinity;
+ if(canMerge(v)){
+   if(i===5&&k==='mage'&&g!=='snake')return -Infinity;
+   if(g==='snake'&&(!readySword(s,v)||i!==5||k!=='mage'))return -Infinity;
+ }
+ const linked=around[i].filter(j=>v.reached[j]&&link(k,v.t[j])).length,loop=Math.max(0,linked-1);
+ if(g==='snake')return snakeScore(v,k,i);
+ if(g==='hydra')return hydra.score(v,k,i,bypass);
+ if(g==='forge')return bypass?.includes(i)?rs?95:-Infinity:forgeScore(v,k,i)-loop*(y(i)<=3?2:16);
+ let pts=Q.adjust(s,v,k,i,bypass);
+ if(bypass?.includes(i))return pts;
+ if(isQueen(g)){
    const z=target(v),key=v.key>=0;
    const gapNow=z>=0?gap(v,z):0;
    if(mid)pts+=rs?45:(i===end?30:-105);
@@ -177,26 +345,13 @@ function quick(v,g,k,i,bypass){
    }
     if(!mid&&!rs&&linked===1&&y(i)<5&&Math.abs(x(i)-4)>=2)pts+=8;
    pts-=loop*10;
- }else{
-   pts+=({guard:9,cmd:10,spy:11,arm:9,alch:14,mage:11,corrupt:12,sac:9,golem:2,smith:2,vault:6,flesh:2,doc:1})[k]||0;
-   if(isEdge(i)){
-    pts+=rs?(i===77?21:-14):13;
-    if(fit)pts+=8;
-    if(tail===0&&!fit&&!['guard','arm','spy','alch'].includes(k))pts-=15;
-   }else{
-    if(mid&&rs)pts+=y(i)>=4?8:-15;
-    else pts+=Math.abs(x(i)-4)<=2?1:3;
-   }
-   if(i===end)pts-=100;
-   if(v.arch>=0&&dist(i,v.arch)===1&&!v.reached[v.arch])pts-=40;
-   pts+=Math.min(tail,14)*.4;
-   pts-=loop*90;
  }
  return pts;
 }
 function bonus(v,g){
+ if(g==='hydra')return hydra.bonus(v);
  let pts=0;
- if(g==='queen'){
+ if(isQueen(g)){
   const z=target(v);
   pts-=gap(v,end)*11;
   if(z>=0)pts-=gap(v,z)*11;
@@ -220,18 +375,32 @@ function bonus(v,g){
  }
  return pts;
 }
+function snakeMove(s,v,w,board,i,k){
+ if(w.wave.some(j=>w.t[j]==='alch'&&w.level[j]>=3&&v.level[j]<3&&(isEdge(j)||inner.includes(j))))return false;
+ if(w.loops<=v.loops)return true;
+ // The closing tile ends this plan. Never use the assumed post-sacrifice
+ // topology for later moves until the player confirms or scans it.
+ return !v.loops&&snake[i]===k&&isEdge(i)&&cutSite(s,w,board)>=0;
+}
 const forbidden=(s,k,i)=>s.blocked.includes(i)||s.ban.includes(k+'@'+i);
-function allowed(s,v,k){return v.front.filter(i=>!forbidden(s,k,i)&&legal(v,i,k));}
+function allowed(s,v,k){
+ return v.front.filter(i=>{
+   if(forbidden(s,k,i)||!legal(v,i,k))return false;
+   if(k!=='mage'||i!==5||!canMerge(v))return true;
+   return s.goal==='snake'&&readySword(s,v)&&!s.board[bridge]?.lock&&!s.board[bridge]?.plus;
+ });
+}
 // A single conditional move if the preferred route would leave every card unused.
 // Relax the strategic score threshold only. Never bypass placement or exclusion rules.
 function alternative(s){
  const v=build(s.board,s.limit),g=s.goal,bypass=detour(v,s);
+ if(g==='snake'&&(canMerge(v)||cutSite(s,v,s.board)>=0))return null;
  let choice=null,best=-Infinity;
  for(const k of new Set(s.hand))for(const i of allowed(s,v,k)){
    const board=s.board.slice();board[i]={t:k};
    const w=build(board,s.limit);
-   if(!w.reached[i]||v.wave.some(j=>!w.reached[j])||g==='snake'&&w.loops>v.loops)continue;
-   const score=quick(v,g,k,i,bypass)+bonus(w,g);
+   if(!w.reached[i]||v.wave.some(j=>!w.reached[j])||!Q.final(s,v,w)||g==='hydra'&&!hydra.valid(v,w,i)||g==='snake'&&(w.loops>v.loops||!snakeMove(s,v,w,board,i,k)))continue;
+   const score=quick(s,v,k,i,bypass)+bonus(w,g);
    if(score>best){best=score;choice={i,k};}
  }
  return choice;
@@ -245,6 +414,7 @@ function solve(s){
  const extra=grants(s),pool=s.hand.concat(extra.map(m=>m.room)),groups=new Map();
  for(const m of extra){if(!groups.has(m.room))groups.set(m.room,[]);groups.get(m.room).push(m.slot);}
  const g=s.goal,base=build(s.board,s.limit),baseBonus=bonus(base,g),width=pool.length>7?26:42;
+ if(g==='snake'&&cutSite(s,base,s.board)>=0)return {steps:[],checked:0};
  let best={score:0,steps:[]},beam=[{v:base,board:s.board,hand:pool,steps:[],score:0,immediate:0}],checked=0;
  for(let n=0;n<pool.length;n++){
   const next=[],seen=new Set();
@@ -255,7 +425,7 @@ function solve(s){
     const medalSlot=slots?.[slots.length-parent.hand.filter(t=>t===k).length];
     for(const i of allowed(s,v,k)){
      // Saving a finite medallion is preferable to filling an unhelpful gap.
-     let p=quick(v,g,k,i,bypass)-(medalSlot==null?0:19);
+     let p=quick(s,v,k,i,bypass)-(medalSlot==null?0:19);
      if(p>-85)cand.push({i,k,p,medalSlot});
     }
    }
@@ -272,13 +442,13 @@ function solve(s){
     const board=parent.board.slice();board[i]={t:k};
     const w=build(board,s.limit);checked++;
     if(!w.reached[i]||v.wave.some(j=>!w.reached[j]))continue;
-    if(g==='snake'&&w.loops>v.loops)continue;
+    if(g==='snake'&&!snakeMove(s,v,w,board,i,k)||g==='hydra'&&!hydra.valid(v,w,i))continue;
     const hand=parent.hand.slice();hand.splice(hand.indexOf(k),1);
     const immediate=parent.immediate+p*(1-n*.012);
-    const score=immediate+bonus(w,g)-baseBonus;
+    const score=immediate+bonus(w,g)-baseBonus+(g==='snake'&&w.loops>v.loops?76:0);
     const child={score,immediate,steps,board,hand,v:w};
-    if(score>best.score+0.01)best=child;
-    next.push(child);
+    if(score>best.score+0.01&&Q.final(s,base,w))best=child;
+    if(g!=='snake'||w.loops<=v.loops)next.push(child);
    }
   }
   if(!next.length)break;
@@ -287,7 +457,7 @@ function solve(s){
  }
  return {steps:best.steps,checked};
 }
-return {ids,start,end,label,x,y,pos,dirs,around,road,mask,types,special,extras,link,templates,build,legal,allowed,grants,solve,alternative,match,dist,isEdge,points};
+return {hydra,isQueen,report,routeGuide,template,cutSite,readySword,joined,canMerge,ids,start,end,label,x,y,pos,dirs,around,road,mask,types,special,extras,link,templates,build,legal,allowed,grants,solve,alternative,match,dist,isEdge,points};
 })();
 if(typeof module!=='undefined')module.exports=Temple;
 if(typeof document==='undefined'&&typeof self!=='undefined')self.onmessage=e=>{try{self.postMessage(Temple.solve(e.data));}catch(err){self.postMessage({error:String(err)});}};

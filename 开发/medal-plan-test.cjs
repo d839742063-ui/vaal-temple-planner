@@ -44,7 +44,11 @@ process.chdir(__dirname);
   await click('#medalTab');assert.equal(await p.locator('[data-crop]').count(),5);
   await click('#rApply');await wait();
   const expected=(await read()).s.medals;assert.equal(expected.length,5);
-  await a('confirm');await wait();const q=await read();
+  let q=await read();
+  assert.equal(q.plan[0].k,'smith');assert.equal(q.plan[0].medalSlot,undefined);
+  for(let n=0;n<6&&q.plan[0]?.medalSlot==null;n++){
+   await a('confirm');await wait();q=await read();assert.deepEqual(q.s.medals,expected);
+  }
   assert.equal(q.plan[0].medalSlot,0);await a('confirm');await wait();
   const r=await read();assert.deepEqual(r.s.hand,q.s.hand);assert.equal(r.s.medals.length,4);
   await a('undo');await wait();assert.deepEqual((await read()).s.medals,expected);

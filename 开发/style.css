@@ -39,3 +39,23 @@ main{min-height:calc(100vh - 113px);margin-top:10px}footer{height:38px}
 #result .fallback button{margin-top:7px;white-space:normal;gap:6px}
 #result .fallback b{color:var(--gold)}
 @media(max-width:695px){#result .advise:has(.sequence,.fallback){order:0}}
+
+/* Current objective and the video walkthrough stay next to the map. */
+#buildGuide{border-bottom:1px solid #26363b;background:#101b20}
+.routeInfo{padding:9px 15px;font-size:12px;line-height:1.55;color:#b6cbce}
+.routeInfo>div{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:3px}
+.routeInfo b{font-weight:600;color:#9cdccf}
+.guideOpen{color:#f5d7a0;border:1px solid #645138;background:#2c261c;font-size:12px;padding:3px 9px;gap:6px;flex-shrink:0}
+.guideOpen:hover{color:#ffe8b3;background:#3c3322}
+#reader .routeInfo{margin-top:8px;background:#101b20;border:1px solid #2d4247;border-radius:7px;padding:7px 10px}
+@media(min-width:941px){.goals button{padding-inline:clamp(6px,1vw,16px);white-space:nowrap}.bar{gap:9px;flex-wrap:wrap;height:auto;min-height:64px;padding-block:6px}}
+@media(max-width:1300px){.goals button{padding-inline:8px;gap:5px}.tools button{padding-inline:6px}.bar{gap:6px}}
+@media(max-width:1150px){.goals button svg{display:none}}
+@media(max-width:695px){.goals button{font-size:12px;padding-inline:2px}.routeInfo{padding:7px 10px}.routeInfo b{font-size:11px}.guideOpen{padding:4px 6px}}
+
+.hydraBuffers{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:4px;font-size:11px;color:#98adb5}
+.hydraBuffers em{font-style:normal;border-radius:4px;padding:1px 5px;background:#20343b;color:#aed1cf;font-variant-numeric:tabular-nums}
+.hydraBuffers .low{color:#ffd490;background:#3e3223}
+@media(min-width:941px) and (max-width:1410px){.goals button{padding-inline:7px;gap:4px}.bar{gap:4px}.tools{gap:3px}.tools button{padding-inline:5px}}
+@media(min-width:941px) and (max-width:1230px){.goals button svg{display:none}.goals button{font-size:12px;gap:2px;padding-inline:6px}}
+@media(max-width:695px){.goals{gap:1px;padding:3px}.goals button{font-size:11px;padding-inline:1px}}

@@ -10,7 +10,7 @@ function pick(items) {
   randomState = (Math.imul(randomState, 1664525) + 1013904223) >>> 0;
   return items[Math.floor(randomState * items.length / 2 ** 32)];
 }
-const modes = ['forge', 'queen', 'snake'];
+const modes = ['forge', 'queen', 'snake','split','hydra'];
 const roads = [3, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15].map(n => 'R' + n);
 const index = square => square.charCodeAt(0) - 65 + 9 * (Number(square[1]) - 1);
 const indices = Array.from({length: 81}, (_, i) => i);
@@ -264,12 +264,14 @@ test('中路 E8 已占用时可以从侧面绕到 E7', () => {
 test('铁匠示例一手可落六张，接通魔像与发电机', () => {
   const r=plan(state('forge',{E9:'R15',F3:'arch'}, ['R15','power','smith','golem','smith','arm']));
   assert.equal(r.steps.length,6);
-  assert.equal(r.v.level[index('D8')],3);
-  assert.equal(r.v.level[index('B8')],2);
-  assert.equal(r.v.t[index('C8')],'golem');
+  assert.equal(r.v.level[index('D9')],3);
+  assert.equal(r.v.level[index('B9')],2);
+  assert.equal(r.v.t[index('C9')],'golem');
+  assert.equal(r.v.t[index('F8')],'power');
+  assert.equal(r.v.t[index('A9')],'arm');
 });
 
-// Reuse each generated position for the three modes. The following turn starts
+// Reuse each generated position for all five layouts. The following turn starts
 // from one played board, so sparse starts and midgame branches are both covered.
 for (let run = 1; run <= 6; run++) {
   let board = state('queen', {E9:'R15', E8:pick(roads.filter(k => P.mask(k) & 4)),

@@ -191,6 +191,7 @@
      (medalQuestions()?'<span class="warning">待核对 '+medalQuestions()+'</span>':'')+
      info.map(t=>'<div>'+t+'</div>').join('')+'</div>');
   }
+  if(!pending&&useBoard&&!conflict())list.insertAdjacentHTML('beforeend',routeInfo(draft(),alternative?[]:previewSteps));
   if(medalTab)showMedals();
   draw();
  }
