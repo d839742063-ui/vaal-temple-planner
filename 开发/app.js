@@ -1,0 +1,226 @@
+'use strict';
+const T=Temple,$=id=>document.getElementById(id),N=k=>names[k][0],C=k=>names[k][2],S=k=>names[k][3];
+const cards=[...T.types,...roadOrder],rooms=[...cards,...T.extras,...T.special],slot='vaal-planner.v1';
+const modes={
+ forge:['铁匠庙','smith','沿中路铺通路，优先保住发电机。两侧用青铜工坊、魔像工坊、青铜工坊连成一排。','先铺中路，给铁匠供电','03:24'],
+ queen:['女王速刷','cmd','先向 E1 铺路，接到筑师拿钥匙房。留出女王前方的 3×3 区域，尽量同轮接通钥匙房与女王。','接通筑师、钥匙房与女王','01:55'],
+ snake:['通货长链','snake','从入口向两侧沿外圈接长链，优先稀有怪与掉落加成。中间留给缓冲房，避免主链形成回路。','沿两侧延伸，避免闭环','05:35']
+};
+function empty(goal='forge'){
+ const board=Array(81).fill(null);board[T.start]={t:'R15'};
+ return {v:1,round:1,goal,limit:3,board,hand:[],ban:[],blocked:[],used:[]};
+}
+function validate(o){
+ if(!o||o.v!==1||!Object.hasOwn(modes,o.goal)||![3,4].includes(o.limit)||!Number.isInteger(o.round)||o.round<1||o.round>1e6)throw Error();
+ const q=empty(o.goal);q.round=o.round;q.limit=o.limit;
+ if(!Array.isArray(o.board)||o.board.length!==81||o.board[T.start]?.t!=='R15')throw Error();
+ q.board=o.board.map(c=>{
+  if(c===null)return null;
+  if(!rooms.includes(c.t)||c.lv!=null&&![1,2,3,4].includes(c.lv))throw Error();
+  return {t:c.t,lv:c.lv||1,plus:!!c.plus,lock:!!c.lock};
+ });
+ for(const k of ['arch','key','sac'])if(q.board.filter(c=>c?.t===k).length>1)throw Error();
+ for(const k of ['hand','used','blocked','ban']){
+  if(!Array.isArray(o[k])||o[k].length>(k==='hand'?16:k==='ban'?2500:81))throw Error();
+  if(!o[k].every(a=>k==='blocked'?T.ids.includes(a)&&!q.board[a]:k==='ban'?typeof a==='string'&&cards.includes(a.split('@')[0])&&/^\w+@([0-9]|[1-7][0-9]|80)$/.test(a):cards.includes(a)))throw Error();
+  q[k]=o[k].slice();
+ }
+ return q;
+}
+let s=empty(),saved=true,storageWarn=false,demo=null,undo=[],redo=[],view,plan=[],checked=0,computing=false,failed=false;
+let editing=false,brush='arch',square=false,guides=true,sel=-1,worker,delay,toastTimer,lastFocus=-1;
+try{const data=localStorage.getItem(slot);if(data)s=validate(JSON.parse(data));}
+catch{storageWarn=true;saved=false;}
+const engineUrl=URL.createObjectURL(new Blob([$('engine').textContent],{type:'text/javascript'}));
+function persist(){
+ if(!demo&&!storageWarn){try{localStorage.setItem(slot,JSON.stringify(s));saved=true;}catch{saved=false;}}
+ $('health').innerHTML='<i></i>'+(demo?'示例模式 · 不影响原存档':saved?'已保存在本机':'本地存储不可用，请导出备份');
+ $('health').className=saved&&!demo?'':'warning';
+}
+function toast(msg){$('toast').textContent=msg;$('toast').className='show';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').className='',3000);}
+function update(fn,keep=false){
+ undo.push(structuredClone(s));if(undo.length>120)undo.shift();redo=[];
+ fn();if(!keep)sel=-1;refresh();
+}
+function stepBack(back=true){
+ const a=back?undo:redo,b=back?redo:undo;
+ if(!a.length)return;b.push(s);s=a.pop();sel=-1;refresh();
+}
+function refresh(){
+ persist();view=T.build(s.board,s.limit);plan=[];failed=false;checked=0;
+ clearTimeout(delay);worker?.terminate();worker=null;
+ computing=!editing&&!!s.hand.length;paint();
+ if(computing)delay=setTimeout(()=>{
+   function show(r){computing=false;plan=r.steps||[];checked=r.checked||0;failed=!!r.error;paint();}
+   function fallback(){try{show(T.solve(s));}catch(err){show({error:err});}}
+   try{worker=new Worker(engineUrl);worker.onmessage=e=>show(e.data);worker.onerror=fallback;worker.postMessage(s);}
+   catch{fallback();}
+ },90);
+}
+const btn=(a,inside,style='',tip='')=>'<button data-a="'+a+'" class="'+style+'" '+(tip?'data-tip="'+tip+'" aria-label="'+tip+'"':'')+'>'+inside+'</button>';
+const art=(k,sz=20)=>'<span class="art" style="--ink:'+C(k)+'">'+icon(k,sz)+'</span>';
+const tag=(t,cl='')=>'<span class="tag '+cl+'">'+t+'</span>';
+const desc=k=>N(k)+' · '+names[k][1];
+function palette(){
+ const items=editing?[...T.types,...T.extras]:T.types;
+ const item=k=>{
+   const n=editing?0:s.hand.filter(z=>z===k).length;
+   const caption=({flesh:'合成血肉',asc:'升华兵营',level:'调阶 / 保护'})[k]||N(k);
+   return btn('pick/'+k,art(k,21)+'<span>'+caption+'</span>'+(n?'<b>'+n+'</b>':''),'tile '+(editing&&brush===k?'on':n?'chosen':''),desc(k));
+ };
+ $('palette').innerHTML='<div class="head"><h2>'+(editing?'校准盘面':'选择手牌')+'</h2>'+ (editing?btn('edit','完成','link'):'<small>点击可重复添加</small>')+'</div>'+
+ (editing?'<div class="special">'+['clear','stop','level','arch','key','prize'].map(item).join('')+'</div>':'')+
+ '<div class="sub">房间卡</div><div class="tiles">'+items.map(item).join('')+'</div>'+
+ '<div class="sub">通路卡 <small>按游戏中的朝向选择</small></div><div class="paths">'+roadOrder.map(k=>
+ btn('pick/'+k,icon(k,23)+(s.hand.includes(k)&&!editing?'<b>'+s.hand.filter(z=>z===k).length+'</b>':''),'tile '+(editing&&brush===k?'on':s.hand.includes(k)&&!editing?'chosen':''),desc(k))).join('')+'</div>'+
+ (editing?'<p class="minor">选上方工具再点格子。右键擦除，入口通路固定。调阶或保护需在游戏中实际生效。</p>':
+ '<div class="extra"><button data-a="text">'+icon('edit',15)+' 批量录入</button><button data-a="level">'+icon('level',15)+' '+(s.limit===3?'最高 Ⅲ 阶':'最高 Ⅳ 阶')+'</button></div><p class="minor">已有神庙？'+btn('edit','先同步现有房间','link')+'</p>');
+}
+function geometry(){
+ let p='<svg viewBox="0 0 600 600" fill="none" stroke="currentColor">';
+ for(const r of [204,210,243,249,283,286,300])p+='<circle cx="300" cy="300" r="'+r+'" stroke-width=".8"/>';
+ for(let i=0;i<120;i++)p+='<path transform="rotate('+i*3+' 300 300)" d="M300 20v'+(i%5===0?19:6)+'" stroke-width="'+(i%5===0?1.8:1)+'"/>';
+ for(let i=0;i<8;i++)p+='<path transform="rotate('+i*45+' 300 300)" d="M300 9l15 34-15 18-15-18zM300 23v40M292 43l8-9 8 9-8 8zM215 30l85 71 85-71M203 34l97 79 97-79"/>';
+ $('geometry').innerHTML=p+'</svg>';
+}
+function hintText(){
+ if(editing)return '<b>'+N(brush)+'</b>　'+({stop:'点击空格设置或取消禁放。禁放会跨轮保留。',clear:'点击已消失的房间，或取消禁放。',level:'点击已建房间，按游戏状态调整等阶或保护。',arch:'点当前筑师位置，再补录已建房间。',key:'只点游戏中实际出现钥匙房的位置。'}[brush]||'点击格子记录实际房间，可连续录入。');
+ if(sel>=0)return '正在手动放置 <b>'+N(s.hand[sel])+'</b>，点亮起的格子落牌。'+btn('cancel','取消','link');
+ if(plan.length)return '<b>'+T.label(plan[0].i)+'</b>　'+detail(plan[0]);
+ return '<b>'+modes[s.goal][0]+'</b>　'+modes[s.goal][3];
+}
+function preview(n=plan.length){
+ const b=s.board.slice();
+ for(const {i,k} of plan.slice(0,n))b[i]={t:k};
+ return T.build(b,s.limit);
+}
+function detail({k,i}){
+ const before=preview(Math.max(0,plan.findIndex(m=>m.i===i)));
+ const ns=T.around[i],t=before.t;
+ if(s.goal==='queen'){
+   if(i===T.end)return '接通女王门前。进门还需要完成皇家谒见厅。';
+   if(ns.includes(view.key))return '接入钥匙房，进庙时先完成皇家谒见厅。';
+   if(ns.includes(view.arch)&&view.key<0)return '连通筑师，可争取下一次的秘藏房。';
+   return T.x(i)===4?'沿中路向女王延伸，留出两侧空间。':'从主路分支连接目标，避开中央通道。';
+ }
+ if(s.goal==='forge'){
+   if(k==='power')return '从通路供电，让附近青铜工坊有机会再升一阶。';
+   if(k==='golem')return '给相邻青铜工坊升阶，另一侧还可以接铁匠。';
+   if(k==='smith')return ns.some(j=>t[j]==='golem')?'紧贴魔像工坊，利用相邻升级。':'给魔像工坊留出相邻位，再补发电机供电。';
+   if(T.road(k))return T.x(i)===4?'铺中轴通路，为两侧留出建房位。':'延伸支路作缓冲，减少主路暴露。';
+ }
+ if(k==='spy'&&ns.some(j=>t[j]==='guard')||k==='guard'&&ns.some(j=>t[j]==='spy'))return '密探与护卫间相邻，转军团兵营增加稀有怪。';
+ if(k==='arm'&&ns.some(j=>t[j]==='smith'))return '借青铜工坊升级仓库，继续接护卫间或炼金。';
+ if(s.goal==='snake')return T.isEdge(i)?'沿外圈继续铺单链，不新增回路。':'利用内圈补缓冲房，避免主链成环。';
+ return '补齐侧翼的相邻组合，保留主通路。';
+}
+function board(){
+ const g=s.goal,temp=T.templates[g],picked=sel>=0?s.hand[sel]:null;
+ const opts=picked?T.allowed(s,view,picked):[],previews=editing||picked?[]:plan;
+ const steps=new Map(previews.map(({i,k},j)=>[i,{k,n:j+1}]));
+ const place=i=>square?[10+T.x(i)*10,10+T.y(i)*10]:[50+(T.x(i)-T.y(i))*5.3,50+(T.x(i)+T.y(i)-8)*5.3];
+ const style=(i,ink)=>'left:'+place(i)[0]+'%;top:'+place(i)[1]+'%;--ink:'+ink+';';
+ const arr=ids=>ids.map(i=>{
+  const a=view.t[i],z=steps.get(i),b=s.blocked.includes(i),lit=opts.includes(i);
+  const ghost=!a&&!z&&!b&&guides&&!editing&&!picked?temp[i]:null,k=a||z?.k||ghost;
+  let txt=T.label(i),tip=txt,cl='cell';
+  if(a){cl+=' built';if(!view.reached[i])cl+=' isolated';tip+=' · '+desc(a)+(T.road(a)||T.special.includes(a)?'':' · 预计 '+view.level[i]+' 阶')+(view.power[i]?' · 供能 '+view.power[i]:'')+(s.board[i].lock?' · 已标记保护':'')+(!view.reached[i]?' · 未连通':'');}
+  else if(z){cl+=' planned'+(z.n===1?' next':'');tip+=' · 第 '+z.n+' 步 '+desc(k);}
+  else if(b){cl+=' unused';tip+=' · 已禁放';}
+  else if(ghost){cl+=' ghost';tip+=' · 参考位 '+(T.road(ghost)?'通路':N(ghost));}
+  if(lit)cl+=' lit';
+  let content=b?icon('stop',15):k?icon(k,'58%',square):'<em>'+txt+'</em>';
+  if(z)content+='<b>'+z.n+'</b>';
+  if(a&&s.board[i].lock)content+='<u>'+icon('lock',11)+'</u>';
+  if(a&&!T.road(a)&&!T.special.includes(a))content+='<small>'+['','Ⅰ','Ⅱ','Ⅲ','Ⅳ'][view.level[i]]+'</small>';
+  if(a&&view.power[i])content+='<i></i>';
+  return '<button class="'+cl+'" data-cell="'+i+'" style="'+style(i,k?C(k):'')+'" aria-label="'+tip+'" data-tip="'+tip+'"><span>'+content+'</span></button>';
+ }).join('');
+ let lines='';
+ const line=(i,j,ghost)=>{let a=place(i),b=place(j);lines+='<line x1="'+a[0]+'" y1="'+a[1]+'" x2="'+b[0]+'" y2="'+b[1]+'" stroke="'+(ghost?'#d8b570':'#6dc8b7')+'" stroke-width=".55" '+(ghost?'stroke-dasharray=".7 .5"':'')+'/>';};
+ const copy=s.board.slice();for(const {i,k} of previews)copy[i]={t:k};
+ const pv=T.build(copy,s.limit);
+ for(const i of pv.wave)for(const j of pv.adj[i])if(i<j)line(i,j,steps.has(i)||steps.has(j));
+ const entrance=square?'left:50%;top:98%':'left:23.5%;top:76.5%';
+ const queen=square?'left:50%;top:2%':'left:76.5%;top:23.5%';
+ $('board').className='board'+(square?' square':'')+(editing?' editing':'');
+ $('board').innerHTML='<svg class="lines" viewBox="0 0 100 100">'+lines+'</svg>'+arr(T.ids)+
+ '<div class="gate start" style="'+entrance+'">'+icon('entry',21)+'门厅</div><div class="gate queen" style="'+queen+'">'+icon('cmd',21)+'女王</div>';
+ $('hint').innerHTML=hintText();
+ $('legend').innerHTML=btn('ghost',icon('layers',15)+(guides?' 隐藏参考位':' 显示参考位'),'subtle')+(s.ban.length?btn('unban','取消排除 '+s.ban.length,'link'):'');
+ $('legend2').innerHTML='<span class="bullet">已建</span><span class="bullet gold">推荐</span>'+(guides&&!editing?'<span class="bullet dim">参考</span>':'');
+}
+function summary(){
+ const sim=plan.length>0&&sel<0, v=sim?preview():view;
+ const count=k=>v.wave.filter(i=>v.t[i]===k).length;
+ const msg=s.goal==='forge'?'铁匠 '+count('smith')+'　供电 '+v.wave.filter(i=>v.t[i]==='smith'&&v.power[i]).length+'　Ⅲ 阶以上 '+v.wave.filter(i=>v.t[i]==='smith'&&v.level[i]>=3).length:
+ s.goal==='queen'?'筑师 '+(v.arch<0?'未标':v.reached[v.arch]?'已通':T.label(v.arch))+'　钥匙 '+(v.key<0?'未标':v.reached[v.key]?'已通':T.label(v.key))+'　女王 '+(v.queen?'已通':'未通'):
+ '军团 '+count('legion')+'　炼金 '+count('alch')+'　回路 '+v.loops;
+ return (sim?'<b style="color:#80d9c0">预计</b>　':'')+msg;
+}
+function notes(){
+ let a=[];const v=sel<0&&plan.length?preview():view;
+ const isolated=v.occupied.filter(i=>!v.reached[i]&&!T.special.includes(v.t[i]));
+ if(isolated.length)a.push('有 '+isolated.length+' 个普通格未接入门厅');
+ if(s.goal==='queen'){
+  if(view.key<0&&view.arch<0)a.push('请在盘面标记筑师或钥匙房');
+  if(v.key>=0&&v.reached[v.key]&&!v.queen)a.push('只通钥匙房，关庙后可能失去钥匙房');
+  if(!view.queen&&v.queen&&v.key>=0&&v.reached[v.key])a.push('按此方案接通两处后，先完成钥匙房');
+  if(view.queen&&view.key>=0&&view.reached[view.key])a.push('两处都已通，进庙先完成皇家谒见厅');
+  if(v.queen&&v.key<0)a.push('完成皇家谒见厅后才能进女王房');
+ }
+ if(s.goal==='snake'&&view.loops)a.push('现有盘面存在回路，请核对连线');
+ return a.join(' · ');
+}
+function result(){
+ const h=s.hand;
+ const ordered=handSteps(plan,h),firstHand=sel<0?ordered[0]?.handIndex:-1;
+ const sourceText=j=>j>=0?'第 '+(j+1)+' 张':'请核对';
+ let slotHtml=h.map((k,j)=>'<div class="slot '+(sel===j?'select':j===firstHand?'suggested':'')+'"><button data-a="sel/'+j+'" aria-label="'+sourceText(j)+' '+N(k)+'" data-tip="'+sourceText(j)+' · '+desc(k)+' · 点此手动放置"><span class="slotId">'+(j+1)+'</span>'+art(k,21)+'<small>'+S(k)+'</small></button>'+btn('drop/'+j,icon('close',10),'del','移除'+sourceText(j))+'</div>').join('');
+ for(let i=h.length;i<6;i++)slotHtml+='<div class="slot blank">'+icon('plus',14)+'</div>';
+ let hand='<div class="hand panel"><div class="head"><h2>本轮手牌 <strong>'+h.length+'</strong></h2>'+(h.length?btn('wipe','清空','link'):'<small>通常 6 张</small>')+'</div><div class="slots">'+slotHtml+'</div>'+(h.length?'<p class="handNumbers">按上方手牌编号，特殊卡不计入</p>':'')+'</div>';
+ const [title,ico,description]=modes[s.goal];
+ let inside='',warn=notes();
+ if(editing){
+  inside='<div class="intro"><h3>按游戏实况调整</h3><p>选择左侧工具，再点盘面。先用擦除移走瓦解的房间，变成道路的格子直接改为通路。</p><p>建筑师、钥匙和奖励房要按游戏位置补录。禁放可以留出你想保留的格子。</p>'+btn('edit','完成校准 '+icon('ok'),'primary')+'</div>';
+ }else if(computing){
+  inside='<div class="intro"><p>正在比较落点和出牌顺序…</p></div>';
+ }else if(failed){
+  inside='<div class="intro"><p>计算未完成，请检查盘面或重新载入存档。</p>'+btn('edit','检查盘面','primary')+'</div>';
+ }else if(sel>=0){
+  const list=T.allowed(s,view,h[sel]);
+  inside='<div class="intro">'+art(h[sel],30)+'<h3>手动放置'+N(h[sel])+'</h3><p>'+(list.length?'点盘面上的亮格，可选 '+list.length+' 个位置。':'当前没有符合规则的落点。若游戏允许，可在校准模式记录。')+'</p>'+btn('cancel','返回自动推荐','primary')+'</div>';
+ }else if(plan.length){
+  const m=ordered[0],left=h.length-ordered.length;
+  inside='<div class="sequence">'+ordered.map(({k,i,handIndex},j)=>{
+   const source=sourceText(handIndex),target=T.label(i);
+   return '<button class="step '+(j===0?'first':'')+'" data-a="focus/'+i+'" aria-label="第 '+(j+1)+' 步，'+source+' '+N(k)+' 放到 '+target+'" data-tip="'+source+' · '+desc(k)+' → '+target+' · 在盘面定位"><i>'+(j+1)+'</i><small class="moveSource">'+source+'</small>'+art(k,19)+'<span class="moveName">'+N(k)+'</span><b>'+target+'</b></button>';
+  }).join('')+'</div>'+
+   '<p class="minor">'+(left?'建议暂留 '+left+' 张。':'')+'每确认一步，重新编号并推荐。</p>'+
+   '<div class="actions">'+btn('confirm','已放 '+T.label(m.i)+'，确认此步 '+icon('ok'),'primary')+btn('ban','这格放不了，换个方案','link')+'</div>';
+ }else if(!h.length&&!s.used.length){
+  const how=desktopCapture?desktopCapture.prompt('intro'):'按 Ctrl + V 粘贴完整神庙截图';
+  inside='<div class="intro"><div class="medal">'+icon(ico,30)+'</div><h3>'+title+'</h3><p>'+description+'</p><ol><li>'+how+'</li><li>核对手牌，或从左侧手动录入</li><li>跟着盘面编号逐张放置</li></ol>'+btn('demo',demo?'退出示例':'试算一手牌 '+icon('arr',16),'outline')+'</div>';
+ }else{
+  const can=h.some(k=>T.allowed(s,view,k).length);
+  const alt=can?T.alternative(s):null;
+  const fallback=alt?handSteps([alt],h)[0]:null;
+  const option=fallback&&fallback.handIndex>=0?
+   '<div class="fallback">若必须放牌，可选'+btn('sel/'+fallback.handIndex,sourceText(fallback.handIndex)+art(fallback.k,18)+N(fallback.k)+' → <b>'+T.label(fallback.i)+'</b>','outline','选中'+sourceText(fallback.handIndex)+'，再点 '+T.label(fallback.i))+'</div>':'';
+  inside='<div class="intro"><h3>'+(h.length?(can?'建议留空关键位置':'暂无可用落点'):'这手牌已放完')+'</h3><p>'+(h.length?(can?'继续放牌可能占用主路或破坏目标布局。'+(option?'':'点手牌查看可用格。'):'检查通路朝向、禁放格和已排除的方案。也可以补录新牌。'):'本轮已确认 '+s.used.length+' 张。关庙后进入下一轮，按实际瓦解结果校准。')+'</p>'+option+btn('edit','核对盘面','outline')+'</div>';
+ }
+ $('result').innerHTML=(editing?'':hand)+'<div class="panel advise"><div class="head"><h2>'+(editing?'校准指引':'落牌建议')+'</h2>'+(plan.length&&!editing?tag('建议 '+plan.length+' 步','green'):tag(title))+'</div>'+inside+(warn?'<p class="warning warn">'+warn+'</p>':'')+'<div class="meter">'+summary()+'</div></div>'+
+ (editing?'':btn('round','结束本轮，校准瓦解 '+icon('arr',16),'roundbtn'));
+}
+function paint(){
+ $('tip').style.display='none';
+ $('goals').innerHTML=Object.entries(modes).map(([g,[n,k,d]])=>btn('goal/'+g,icon(k,18)+n,s.goal===g?'active':'',d)).join('');
+ $('trial').textContent=demo?'退出示例':'试用示例';$('trial').className=demo?'active':'';
+ $('saves').innerHTML=icon('save')+' 存档';$('help').innerHTML=icon('info',19);
+ $('round').innerHTML=demo?'示例 · 第 '+s.round+' 轮':'第 '+s.round+' 轮';
+ $('status').textContent='已建 '+view.occupied.length+' / 81';
+ $('undo').innerHTML=icon('undo');$('redo').innerHTML=icon('redo');$('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
+ $('layout').innerHTML=icon('grid',16)+(square?' 菱形':' 方格');
+ $('edit').className=editing?'active':'';$('edit').innerHTML=icon(editing?'ok':'edit',16)+(editing?' 完成校准':' 校准盘面');
+ palette();board();result();
+}
