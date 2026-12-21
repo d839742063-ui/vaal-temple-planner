@@ -218,8 +218,16 @@ function readySword(s,v){
 function cutSite(s,v,board){
  if(s.goal!=='snake'||v.loops!==1||!readySword(s,v))return -1;
  const options=[];
- if(joined(v))options.push(bridge);
- for(const a of rim){
+ const closed=joined(v);
+ if(closed)options.push(bridge);
+ // At the top corners an earlier bridge can still meet the outer chain.
+ // Allow only the corresponding temporary socket, with the same full
+ // disconnect, upgrade, power and lock checks used by the lower bridges.
+ else for(const [room,pad,prev] of [['C1','C2','B1'],['G1','G2','H1']]){
+   const a=at(room),b=at(pad),j=at(prev);
+   if(v.t[a]===snake[a]&&v.t[j]===snake[j]&&v.adj[a].includes(j)&&road(v.t[b]))options.push(b);
+ }
+ if(!closed)for(const a of rim){
    if(!['golem','mage','smith'].includes(v.t[a])||v.t[a]!==snake[a])continue;
    for(const b of v.adj[a]){
      if(b!==start&&b!==bridge&&(!isEdge(b)||b===at('A7'))&&road(v.t[b]))options.push(b);
@@ -253,7 +261,18 @@ function chainStage(v){
 function sideBroken(v,i){
  return (left.includes(i)?left:right).some(a=>v.reached[a]&&!snakeMatch(v,a)&&(!road(v.t[a])||a===left[0]));
 }
-function snakeScore(v,k,i){
+function turnReady(s,v,hand){
+ const base=at('G2'),corner=at('H1'),next=at('G1');
+ if(!hand.includes('mage')||forbidden(s,'mage',corner)||!readySword(s,v)||!road(v.t[base])||
+    !v.reached[base]||v.adj[base].length!==1||s.board[base]?.lock||s.board[base]?.plus)return false;
+ const b=v.raw.map((k,j)=>s.board[j]||(k?{t:k}:null));
+ b[next]={t:'corrupt'};
+ const open=build(b,s.limit);
+ if(open.loops||!legal(open,corner,'mage'))return false;
+ b[corner]={t:'mage'};
+ return cutSite(s,build(b,s.limit),b)===base;
+}
+function snakeScore(s,v,k,i,hand){
  const rs=road(k),{l,r,linked,support}=chainStage(v);
  if(i===bridge&&linked)return -Infinity;
  if(i===5&&k==='mage'&&canMerge(v))return 195;
@@ -263,6 +282,9 @@ function snakeScore(v,k,i){
    if(k===snake[i])return 119;
    if(armDetour(i)&&k==='arm'&&!legal(v,i,'cmd'))return 110;
  }
+ if(r===12&&i===at('G1')&&k==='corrupt'&&turnReady(s,v,hand))return 124;
+ if(rs&&l===2&&i===at('B8')&&hand.includes('golem')&&readySword(s,v)&&!forbidden(s,'golem',at('B9')))return 114;
+ if(rs&&chains.pending(v,s.blocked).some(p=>p.path.includes(i)))return 64;
  if(support.has(i)&&rs)return 58;
  if(i===at('G4')&&!v.t.includes('arch'))return -Infinity;
  if(isEdge(i)){
@@ -278,7 +300,7 @@ function snakeScore(v,k,i){
    if(!linked&&rs&&y(i)<=5&&x(i)===7&&r>=5)return 14;
    return -Infinity;
  }
- return chains.spareScore(v,i,k);
+ return chains.spareScore(v,i,k,hand);
 }
 function report(s,v){
  if(isQueen(s.goal))return Q.report(s,v);
@@ -300,11 +322,12 @@ function report(s,v){
    return {progress,next};
  }
  const {l,r,linked}=chainStage(v),n=pathCount(v,inner);
- const protection=chains.inspect('snake',v,s.board);
- const exposed=protection.exposed.map(label);
+ const projected=v.raw.map((k,i)=>s.board[i]||(k?{t:k}:null));
+ const protection=chains.watch(s,v,projected);
+ const exposed=protection.atRisk.map(label);
  const buffers=[
-   {name:'支线末端',n:protection.loose.length,weak:!protection.loose.length},
-   {name:'主链未保护末端',n:exposed.slice(0,3).join(' / ')||'无',weak:!!exposed.length},
+   {name:'缓冲末端',n:protection.loose.length,weak:!protection.loose.length},
+   {name:'留意链尾',n:exposed.slice(0,3).join(' / ')||'无',weak:!!exposed.length},
    ...(protection.risk.length?[{name:'变路易串链',n:protection.risk.slice(0,2).map(label).join(' / '),weak:true}]:[])
  ];
  const progress=linked?'外圈已接 · 内链 '+n+'/'+inner.length:'左链 '+l+'/'+left.length+' · 右链 '+r+'/'+right.length;
@@ -312,17 +335,28 @@ function report(s,v){
  const waiting=[left[l],right[r]].find(i=>i!=null&&!v.t[i]&&['golem','mage'].includes(snake[i])&&!legal(v,i,snake[i]));
  let next;
  if(v.loops)next='已有回路。按拆除预览检查是否可断开临时通路，先别加新环。';
- else if(linked)next=n<inner.length?'保持 F9 空位。从 G9 向内绕，核对 '+label(inner[n])+' 的衔接，中央放缓冲房。':'外圈和内链已接。中央补缓冲，主链慎用会使房间瓦解的装置。';
+ else if(linked){
+   const nextId=inner[n],previous=n?inner[n-1]:at('G9');
+   const obstruction=nextId==null?null:v.t[nextId]?nextId:around[nextId].find(j=>j!==previous&&v.reached[j]&&road(v.t[j]));
+   if(obstruction!=null)next='内圈 '+label(nextId)+' 受 '+label(obstruction)+' '+(road(v.t[obstruction])?'临时通路':'现有房间')+' 影响。别填回 F9，等实际腾位或断开支路后重截。';
+   else next=n<inner.length?'保持 F9 空位。从 G9 向内绕，核对 '+label(nextId)+' 的衔接，中央放缓冲房。':'外圈和内链已接。中央补缓冲，主链慎用会使房间瓦解的装置。';
+ }
  else if(gap!=null)next=label(gap)+' 与示范不符或被禁放。保留原盘，沿可用链尾续接。';
  else if(canMerge(v)&&(s.board[bridge]?.lock||s.board[bridge]?.plus))next='F9 已标纹章，保留 F1 缺口。先核对 F9 是否可以拆除。';
  else if(canMerge(v)&&readySword(s,v))next='只在 F1 亮格、能单拆 F9 时用奇术师合环。成功后立即核对拆路。';
  else if(l+r>=30)next='先留合环缺口。需要红剑和可升阶的献祭室，确认能单拆 F9 再接。';
- else if(waiting!=null)next=label(waiting)+' 暂不能直连。先铺内侧临时通路，缺红剑时保持缺口。';
+ else if(r===12&&!v.t[at('G1')])next='核对 G2 临时路。备好红剑、腐化和奇术后，从 G1 回接 H1，再单拆 G2。';
+ else if(waiting!=null){
+   const lane=chains.pending(v,s.blocked).find(o=>o.goal===waiting)?.path||(waiting===at('B9')?chains.approach(v,s.blocked):null);
+   const empty=lane?.filter(i=>!v.t[i]);
+   next=empty?.length?'为 '+label(waiting)+' 留路，通路从 '+empty.slice(0,4).map(label).join(' → ')+(empty.length>4?' …':'')+' 接入。合环前核对红剑。':
+     label(waiting)+' 暂不能直连。先铺内侧临时通路，缺红剑时保持缺口。';
+ }
  else if(l<2)next='从 D9 魔像、C9 铁匠起手。右路 F9 留通路，G9 接奇术师。';
  else next='左侧交替接魔像和铁匠，右侧交替接奇术师和腐化。中间留缓冲。';
  return {progress,next,buffers};
 }
-function quick(s,v,k,i,bypass){
+function quick(s,v,k,i,bypass,hand=s.hand){
  const g=s.goal,mid=x(i)===4,rs=road(k);
  if(i===start)return rs?90:-Infinity;
  if(canMerge(v)){
@@ -330,7 +364,7 @@ function quick(s,v,k,i,bypass){
    if(g==='snake'&&isEdge(i)&&(i!==5||k!=='mage'||!readySword(s,v)))return -Infinity;
  }
  const linked=around[i].filter(j=>v.reached[j]&&link(k,v.t[j])).length,loop=Math.max(0,linked-1);
- if(g==='snake')return snakeScore(v,k,i);
+ if(g==='snake')return snakeScore(s,v,k,i,hand);
  if(g==='hydra'){
    const main=hydra.score(v,k,i,bypass);
    return main===-Infinity?chains.hydraSpare(v,i,k):main;
@@ -436,7 +470,7 @@ function solve(s){
     const medalSlot=slots?.[slots.length-parent.hand.filter(t=>t===k).length];
     for(const i of allowed(s,v,k)){
      // Saving a finite medallion is preferable to filling an unhelpful gap.
-     let p=quick(s,v,k,i,bypass)-(medalSlot==null?0:19);
+     let p=quick(s,v,k,i,bypass,parent.hand)-(medalSlot==null?0:19);
      if(chains.active(g)&&medalSlot==null)p+=12;
      if(p>-85)cand.push({i,k,p,medalSlot});
     }
@@ -446,7 +480,7 @@ function solve(s){
    for(let c=0;c<cand.length;c++){
     const {i,k,p,medalSlot}=cand[c];
     if(n>0&&c>=14&&(byCard[k]||0)>=2)continue;
-    byCard[k]=(byCard[k]||0)+1;
+    if(g!=='snake')byCard[k]=(byCard[k]||0)+1;
     const steps=parent.steps.concat(medalSlot==null?{i,k}:{i,k,medalSlot});
     const hash=steps.map(q=>q.i+'='+q.k).sort().join(',');
     if(seen.has(hash))continue;
@@ -455,6 +489,7 @@ function solve(s){
     if(!w.reached[i]||v.wave.some(j=>!w.reached[j]))continue;
     if(g==='snake'&&!snakeMove(s,v,w,board,i,k)||g==='hydra'&&!hydra.valid(v,w,i))continue;
     if(chains.active(g)&&!chains.safe(g,v,w,i,s.blocked))continue;
+    if(g==='snake')byCard[k]=(byCard[k]||0)+1;
     seen.add(hash);
     const hand=parent.hand.slice();hand.splice(hand.indexOf(k),1);
     const adjustment=chains.active(g)?chains.delta(g,v,w,i,medalSlot!=null):0;

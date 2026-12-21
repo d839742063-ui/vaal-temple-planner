@@ -58,9 +58,24 @@ function replay(initial,replan=false){
  return {s,placed,v:T.build(s.board,s.limit)};
 }
 const sizes=examples.map(s=>replay(s).placed);
-assert.ok(sizes.slice(0,12).reduce((a,b)=>a+b,0)>=56);
+// Check the old fixture minima per hand. Opening hands 4/5 used to spend
+// two extra cards each by closing the only usable approach to I6. They
+// must instead have two live routes, verified with fresh hands below.
+const usage=[2,6,4,2,4,3,6,6,6,6,6,1];
+usage.forEach((min,n)=>assert.ok(sizes[n]>=min,'underused hand '+n));
+for(const test of [4,5]){
+ for(const replan of [false,true]){
+   const mid=replay(examples[test],replan);
+   assert.ok(T.chains.approach(mid.v),'lost B8');
+   const pair=replay({...mid.s,hand:['mage','corrupt']},replan);
+   assert.equal(pair.v.t[id('I7')],'corrupt');
+   const next=replay({...pair.s,sacrifices:1,hand:['R15','R15','R15','R15','mage']},replan);
+   assert.equal(next.v.t[id('I6')],'mage');
+   assert.equal(T.cutSite(next.s,next.v,next.s.board),id('H6'));
+ }
+}
 assert.ok(sizes.slice(12).every(n=>n===6));
-for(const test of [1,4,6,7,8,9,10,12,13,14,15,16]){
+for(const test of [1,6,7,8,9,10,12,13,14,15,16]){
  const {s,placed,v}=replay(examples[test],true);
  assert.equal(placed,6,'confirm/recalculate case '+test);
  if(test===9)assert.ok(T.canMerge(v)&&!v.t[id('F1')]&&!v.loops);

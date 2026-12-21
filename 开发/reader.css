@@ -98,3 +98,8 @@ kbd{font:11px "Segoe UI",system-ui;border:1px solid #4d746a;background:#162b26;b
 #rPlan .rChain{flex:1 0 100%;font-size:12px;color:#b5ebd7;line-height:1.5}
 #rPlan:has(.rChain){row-gap:3px}
 @media(max-height:810px){#reader:has(.rChain) #rView{max-height:48vh}}
+#rPlan.rSword{background:linear-gradient(108deg,#3c2421,#252525);border-color:#a76252}
+#rPlan.rSword .rDirective b{background:#5a2b24;border-color:#a36155;color:#ffdfd6}
+#rPlan.rSword .rDirective em{font:700 clamp(15px,1.4vw,21px) "Microsoft YaHei",sans-serif;color:#ffa797}
+#rPlan.rSword .rDirective em:last-child{color:#8feacf}
+#rPlan.rSword .rChain{color:#efd4ca}

@@ -69,11 +69,11 @@ const M=(()=>{
    const v=T.build(board,state.limit);
    const sac=sacrifice(state,steps,v,board);
    const taken=new Set([T.start,sac?.i,sac?.chamber]);
-   const chain=state.goal==='snake'?T.chains.inspect('snake',v,board):null;
+   const chain=state.goal==='snake'?T.chains.watch(state,v,board):null;
    const available=i=>!taken.has(i)&&!board[i].plus&&!board[i].lock&&!T.special.includes(v.t[i])&&v.t[i]!=='vault';
    const after=steps.length?'放牌后':'开庙前';
    const used=new Set(),rows=[];
-   const priority=m=>({uromoti:0,puhuarte:1,quipolatl:2,juatalotli:3})[m.id]??4;
+   const priority=m=>chain&&m.id==='juatalotli'?1.5:({uromoti:0,puhuarte:1,quipolatl:2,juatalotli:3})[m.id]??4;
    for(const m of [...(state.medals||[])].sort((a,b)=>priority(a)-priority(b)||a.slot-b.slot)){
      const r={...m,kind:'hold',text:'保留',note:''};
      rows.push(r);
@@ -110,8 +110,8 @@ const M=(()=>{
            if(['forge','hydra'].includes(state.goal)&&i===67&&T.road(t))score+=70;
            if(chain){
              // Don't spend the lock on expendable padding or a future cut.
-             if(i===77||T.road(t)||chain.padding.has(i)||!chain.main.includes(i))continue;
-             score+=chain.exposed.includes(i)?175:chain.risk.includes(i)?70:30;
+             if(i===77||T.road(t)||!chain.main.includes(i)&&!chain.warnings.has(i))continue;
+             score+=chain.warnings.has(i)?175+chain.warnings.get(i).weight:chain.risk.includes(i)?70:30;
            }
            if(score<20)continue;
            score+=v.level[i]*8+(v.adj[i].length===1?23:0);

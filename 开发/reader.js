@@ -32,7 +32,11 @@
  async function accept(file){
    if(!file)return;
    if($('dialog').open)$('dialog').close();
-   destroy();const token=session;
+   // Taking another picture while previewing a route keeps that route in
+   // this dialog only. Closing without applying still leaves the save alone.
+   const prior=d.open?selection:null;
+   destroy();if(prior)selection=prior;
+   const token=session;
    if(file.size>50*1024*1024||!/^image\/(png|jpeg|webp|bmp|x-ms-bmp)$/i.test(file.type))return start('请选择不超过 50 MB 的 PNG、JPG、WEBP 或 BMP 截图。');
    busy();
    try{
@@ -112,7 +116,9 @@
     const ordinary=scan.hand.filter(c=>allowed.has(c.k));
     next.hand=ordinary.map(c=>c.k);
     next.handNos=ordinary.map(c=>c.i+1);
-    next.sacrifices=scan.hand.filter(c=>c.k==='action'&&!c.review).length;
+    const swords=scan.hand.filter(c=>c.k==='action'&&!c.review);
+    next.sacrifices=swords.length;
+    if(swords.length)next.swordNos=swords.map(c=>c.i+1);else delete next.swordNos;
     next.rewardPhase=!next.hand.length&&!next.sacrifices&&scan.hand.some(c=>c.k==='prize'||c.k==='key');
   }
   if(useBoard)next.sacReview=scan.board.some(c=>c.review);
@@ -162,10 +168,16 @@
  function showPlan(){
   if(!$('rPlan'))return;
   const plan=$('rPlan'),list=$('routeList'),step=previewSteps[whichStep],qs=questions().length;
-  $('routeCount').textContent=alternative?'备选':previewSteps.length||'';
-  $('routeCount').hidden=!step;
+  const ops=report(),cut=useHand&&selection.goal==='snake'?currencyCut(draft(),previewSteps,ops):null;
+  $('routeCount').textContent=cut?'拆路':alternative?'备选':previewSteps.length||'';
+  $('routeCount').hidden=!step&&!cut;
+  if(!qs)$('rHelp').textContent=cut?'红线指向临时通路，绿色「升」标出献祭室。同步后再记录实机结果。':'点金色编号看落点，点「修正识别」可修改。';
+  plan.classList.toggle('rSword',!!cut);
   const status=pending?'试算中…':previewStatus;
-  if(step){
+  if(cut){
+   plan.innerHTML='<div class="rDirective"><b>先核对</b><strong>'+cut.src+' 红剑「献祭间」</strong>'+icon('arr',20)+
+    '<em>拆 '+cut.from+'</em><em>升 '+cut.to+'</em></div><small class="rChain">'+cutInstruction(cut)+'</small>';
+  }else if(step){
    const {handIndex,k,i}=step;
    const label=alternative?'若必须放':whichStep?'第 '+number(whichStep)+' 步':'先放';
    plan.innerHTML='<div class="rDirective"><b>'+label+'</b><strong>'+origin(step)+(step.medalSlot!=null?' 送房 · ':'　')+title(k)+'</strong>'+icon('arr',21)+'<em>'+T.label(i)+'</em></div><span>'+locationHint(step,whichStep)+'</span>';
@@ -185,14 +197,13 @@
   const savedScroll=list.querySelector('.routeSteps')?.scrollTop||0;
   list.innerHTML=warn+reason+(step?
     '<div class="routeIndex">手牌按左栏从上往下数，纹章看右栏绿号</div><div class="routeSteps">'+lines+'</div><p class="routeHint">'+tip+'</p>':
-    '<p class="routeProblem">'+(rest||status)+'</p>')+
+    '<p class="routeProblem">'+(cut?cutRemaining(draft()):rest||status)+'</p>')+
     '<div class="routeActions">'+(step&&whichStep===0?b('avoid','第一步放不了，换个方案','link'):'')+
     (excludedMoves.length?b('restore','恢复排除','link'):'')+'</div>';
   if(step)list.querySelector('.routeSteps').scrollTop=savedScroll;
   if(why)plan.insertAdjacentHTML('beforeend','<small class="rChain">'+why+'</small>');
-  const ops=report();
   if(!pending&&(scan.medals.length||ops.sac)){
-   const info=M.summary(ops);
+   const info=M.summary(cut?{...ops,sac:null}:ops);
    list.insertAdjacentHTML('beforeend','<div class="mSummary">'+b('medals','纹章与献祭安排 '+icon('chev',14),'link')+
      (medalQuestions()?'<span class="warning">待核对 '+medalQuestions()+'</span>':'')+
      info.map(t=>'<div>'+t+'</div>').join('')+'</div>');
@@ -287,6 +298,7 @@
    const cvs=$('rView');if(!cvs)return;
   cvs.width=raw.width;cvs.height=raw.height;
   const ctx=cvs.getContext('2d');ctx.drawImage(raw,0,0);
+  if(!mode&&$('rHelp')&&$('rHelp').textContent.startsWith('! 留意链尾'))$('rHelp').textContent='点金色编号看落点，点「修正识别」可修改。';
   if(mode){
    for(const [x,y] of anchors){ctx.strokeStyle='#8dffda';ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,scan.g.dx*.28,0,Math.PI*2);ctx.stroke();}
    return;
@@ -309,7 +321,7 @@
   }
   // Show the step number on the actual destination and its matching card.
   // Allocate each duplicate exactly once, in visible order.
-  const ops=report();
+  const ops=report(),cut=useHand&&selection.goal==='snake'?currencyCut(draft(),previewSteps,ops):null;
   const pin=(x,y,txt,col,r)=>{
     ctx.fillStyle='#081615';ctx.strokeStyle=col;ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.stroke();
     ctx.fillStyle=col;ctx.font='bold '+Math.max(11,r*1.23)+'px Microsoft YaHei';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(txt,x,y);
@@ -320,18 +332,27 @@
     ctx.strokeStyle=color;ctx.lineWidth=2;ctx.strokeRect(m.x-m.size/2,m.y-m.size/2,m.size,m.size);
     pin(m.x-m.size*.37,m.y+m.size*.31,active.review?'?':number(m.slot),color,m.size*.18);
   }
+  if(!editingScan&&useBoard&&!medalTab&&!pending&&!cut&&selection.goal==='snake'&&!conflict()){
+    const marks=currencyMarks(draft(),previewSteps);
+    for(const [i,m] of marks){
+      const c=scan.board[i];
+      if(!c||c.review||ops.sac?.i===i||ops.sac?.chamber===i)continue;
+      pin(c.x+c.dx*.59,c.y+c.dy*.44,m.text,m.kind==='buffer'?'#85f4d6':'#ff9f85',c.dx*.245);
+    }
+    if(marks.size&&$('rHelp')&&!questions().length)$('rHelp').textContent='! 留意链尾　缓 独立缓冲　点金色编号看落点';
+  }
   if(!editingScan&&useBoard){
-    if(ops.sac?.i!=null){
-      const c=scan.board[ops.sac.i];pin(c.x,c.y,'祭','#ff9079',c.dx*.46);
+    if(ops.sac?.i!=null&&(selection.goal!=='snake'||cut)){
+      const c=scan.board[ops.sac.i];pin(c.x,c.y,cut?'拆':'祭','#ff9079',c.dx*.46);
       const chamber=scan.board[ops.sac.chamber];pin(chamber.x,chamber.y,'升','#8de5ce',chamber.dx*.40);
     }
     if(medalTab)for(const r of ops.rows)if(r.i!=null){
       const c=scan.board[r.i];pin(c.x,c.y,number(r.slot),'#95ffe0',c.dx*.43);
     }
   }
-  if(!useBoard||!useHand||editingScan||medalTab||!previewSteps.length)return;
+  if(!useBoard||!useHand||editingScan||medalTab||!previewSteps.length&&!cut)return;
   const sourceOf=q=>q.medalSlot==null?scan.hand[q.handIndex]:scan.detected.find(m=>m.slot===q.medalSlot);
-  const current=previewSteps[whichStep],sourceCard=sourceOf(current),destination=scan.board[current.i];
+  const current=cut||previewSteps[whichStep],sourceCard=cut?scan.hand.find(c=>c.k==='action'&&!c.review):sourceOf(current),destination=scan.board[current.i];
   const scale=Math.min(1.75,Math.max(1,raw.width/Math.max(1,cvs.clientWidth)*.67));
   if(sourceCard&&destination){
     ctx.save();
@@ -342,14 +363,14 @@
     ctx.lineCap='round';
     ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(endX,endY);
     ctx.strokeStyle='#211200e6';ctx.lineWidth=dx*.17;ctx.stroke();
-    ctx.setLineDash([dx*.25,dx*.2]);ctx.strokeStyle='#ffcf69';ctx.lineWidth=dx*.073;ctx.stroke();
+    ctx.setLineDash([dx*.25,dx*.2]);ctx.strokeStyle=cut?'#ff9381':'#ffcf69';ctx.lineWidth=dx*.073;ctx.stroke();
     ctx.setLineDash([]);ctx.save();ctx.translate(endX,endY);ctx.rotate(rad);
     ctx.beginPath();ctx.moveTo(dx*.19,0);ctx.lineTo(-dx*.22,dy*.24);ctx.lineTo(-dx*.22,-dy*.24);ctx.closePath();
-    ctx.fillStyle='#ffda78';ctx.fill();ctx.restore();
+    ctx.fillStyle=cut?'#ff9381':'#ffda78';ctx.fill();ctx.restore();
     for(const pt of [sourceCard,destination]){
       const r=pt===sourceCard?1.12:1.01;
       ctx.beginPath();ctx.moveTo(pt.x-r*dx,pt.y);ctx.lineTo(pt.x,pt.y-r*dy);ctx.lineTo(pt.x+r*dx,pt.y);ctx.lineTo(pt.x,pt.y+r*dy);ctx.closePath();
-      ctx.shadowColor='#ffbb35';ctx.shadowBlur=dx*.34;ctx.strokeStyle='#ffdc84';ctx.lineWidth=dx*.092;ctx.stroke();
+      ctx.shadowColor=cut?'#e57066':'#ffbb35';ctx.shadowBlur=dx*.34;ctx.strokeStyle=cut?'#ffa494':'#ffdc84';ctx.lineWidth=dx*.092;ctx.stroke();
     }
     ctx.restore();
   }
@@ -408,6 +429,12 @@
     if(r<dist){dist=r;closest=c;}
    }
    if(closest){
+     if(!editingScan&&selection.goal==='snake'&&!previewSteps.length&&useHand){
+       const cut=currencyCut(draft(),previewSteps,report());
+       if(cut&&(closest.type==='board'?[cut.i,cut.chamber].includes(closest.i):closest.k==='action'&&!closest.review)){
+         switchSide(false);showPlan();return;
+       }
+     }
      const j=previewSteps.findIndex(m=>closest.type==='board'?m.i===closest.i:m.handIndex===closest.i);
      if(!editingScan&&j>=0){whichStep=j;showPlan();return;}
      selected=closest;switchSide(true);

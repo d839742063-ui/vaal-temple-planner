@@ -106,3 +106,28 @@ body:has(#deployCue:not([hidden])) #toast{top:8px;bottom:auto}
  #deployCue:not([hidden])~.legend{top:auto;bottom:2px;left:3px}
  #deployCue:not([hidden])~.legend2{display:none}
 }
+#deployCue.redSword{background:linear-gradient(145deg,#462320,#302425,#182328);border-color:#cf7462;color:#ffd9d1}
+#deployCue.redSword small{background:#672e26;color:#ffded6}
+#deployCue.redSword .art{border-color:#bf6d60;color:#ff9481}
+#deployCue.redSword b,.cutPanel h3,.cutPair strong{color:#ffab99}
+#deployCue.redSword .deployRef,.cutPair strong:last-child{display:block;color:#98f4dc}
+#deployCue.redSword~#deployArrow #moveLine{stroke:#ff9681}
+#deployCue.redSword~#deployArrow #moveTip path{fill:#ff9681;stroke:#52231d}
+#deployCue.redSword~.board .cell.next.cutTarget{background:#ff9c86;color:#40150b;border-color:#ffded0;box-shadow:inset 0 0 0 2px #9d4b3a,0 0 10px #ea6048c2}
+.cell.next.cutTarget b{background:#692d23;border-color:#ffb9ac;color:#ffe5df;box-shadow:0 0 0 1px #35140f}
+.cell.built.raiseTarget{background:#8ee4cc;color:#142b24;border-color:#c9ffea;box-shadow:inset 0 0 0 2px #397661,0 0 10px #57d9b67d;z-index:2}
+.cell.raiseTarget b{top:-35%;min-width:50%;background:#163d32;color:#bdffea;border:1px solid #90edd0;box-shadow:0 0 0 1px #11231e}
+.cutPair{display:flex;align-items:center;gap:12px;font-size:18px;margin-top:15px}
+.cutPanel button{width:100%;color:#ffe2d9;border-color:#b96f59;background:#432923;white-space:normal}
+@media(max-width:530px){#deployCue.redSword{gap:5px}#deployCue.redSword .deployName{font-size:12px}#deployCue.redSword small{display:none}}
+@media(max-width:360px){#deployCue.redSword .art{width:0;padding:0;border:0}#deployCue.redSword .art svg{display:none}}
+/* The small, outlined badges sit opposite the step number. */
+.cashLabel.danger{color:#ffa58e}
+.cashLabel.buffer{color:#86e8d0}
+.cell .cashSign{display:grid;place-items:center;position:absolute;right:-13%;bottom:-6%;width:44%;aspect-ratio:1;font:bold clamp(9px,1.8cqw,12px)/1 "Microsoft YaHei",sans-serif;border-radius:50%;border:1px solid currentColor;box-shadow:0 0 0 1px #102024;pointer-events:none;z-index:2}
+.cell.cash-danger .cashSign{background:#65291f;color:#ffd4c5;font:bold clamp(10px,2cqw,15px)/1 "Segoe UI"}
+.cell.cash-buffer .cashSign{background:#114139;color:#a2ffe7}
+.cell.cash-danger:not(.next):not(.planned){border-color:#fc977e}
+.cell.cash-buffer:not(.next):not(.planned){border-color:#79c9ad}
+.board.square .cashSign{right:-4%;bottom:-5%}
+.cell.next.sideBadge .cashSign{right:70%;bottom:-4%}

@@ -13,6 +13,79 @@ function createChainGuard({start,at,cells,around,special,link,road,build,snake,i
      (v.t[a]?road(v.t[a])&&(a!==at('B8')||v.adj[a].length===1):
      around[a].every(j=>!v.t[j]||j===(n?line[n-1]:start)||j===line[n+1]))))||null;
  }
+ // Look from the next temporary socket back to a live road. A future
+ // Path links to every neighbour, so an occupied side square can block
+ // a route even if the socket and every square in the corridor are free.
+ const gateRows=[
+   [3,5,'A8','A7'],[5,7,'A6','B6'],[7,9,'A4','B4'],[9,11,'A2','B2'],
+   [2,7,'I6','H6'],[7,9,'I4','H4'],[9,11,'I2','H2'],[11,13,'H1','G2']
+ ].map(([lo,hi,goal,pad])=>({lo,hi,goal:at(goal),pad:at(pad),left:goal[0]==='A'}));
+ const bridges=new WeakMap(),innerBypass=at('G7');
+ function routeTo(v,pad,blocked,allowDetour=false){
+   if(blocked.includes(pad))return null;
+   if(v.t[pad])return road(v.t[pad])&&v.reached[pad]&&v.adj[pad].length===1?[pad]:null;
+   const queue=[[pad]],seen=new Set([pad]);
+   for(let n=0;n<queue.length;n++){
+     const path=queue[n],i=path[0];
+     const adjacent=around[i].filter(j=>v.t[j]);
+     if(adjacent.length){
+       const j=adjacent[0];
+       if(adjacent.length===1&&road(v.t[j])&&v.reached[j]&&j!==at('F9'))return [j,...path];
+       continue;
+     }
+     for(const j of around[i]){
+       if(seen.has(j)||blocked.includes(j)||v.t[j]||j===at('F8')||
+         (future.has(j)&&!(allowDetour&&j===innerBypass)))continue;
+       seen.add(j);queue.push([j,...path]);
+     }
+   }
+   return null;
+ }
+ function pending(v,blocked=[]){
+   const old=bridges.get(v);
+   if(old&&old.blocked===blocked)return old.items;
+   const {l,r,linked}=chainStage(v),items=[];
+   if(!linked)for(const gate of gateRows){
+     const n=gate.left?l:r;
+     if(n<gate.lo||n>=gate.hi||v.t[gate.goal]||blocked.includes(gate.goal))continue;
+     const straight=routeTo(v,gate.pad,blocked);
+     const backup=!gate.left&&(!straight||straight.length>5)&&routeTo(v,gate.pad,blocked,true);
+     const path=backup&&(!straight||backup.length+1<straight.length)?backup:straight;
+     if(path)items.push({...gate,path,detour:path.includes(innerBypass)});
+   }
+   bridges.set(v,{blocked,items});return items;
+ }
+ function blockedBridge(v,w,blocked){
+   for(const gate of pending(v,blocked)){
+     if(w.t[gate.goal]||gate.goal===at('H1')&&w.t[at('G1')])continue;
+     const next=pending(w,blocked).find(it=>it.goal===gate.goal);
+     if(!next||next.path.length>Math.max(8,gate.path.length))return gate;
+   }
+   return null;
+ }
+ // On the projected board, test every exposed end individually. Dropping
+ // an apparently disposable end can still reduce a nearby level. A live
+ // approach to a future corner is never advertised as disposable padding.
+ function watch(s,v,board){
+   const stats=inspect('snake',v,board),guarded=new Set(),warnings=new Map();
+   for(const gate of pending(v,s.blocked))for(const i of gate.path)guarded.add(i);
+   for(const i of approach(v,s.blocked)||[])guarded.add(i);
+   const loose=[],supply=[],atRisk=[];
+   for(const i of [...stats.exposed,...stats.loose]){
+     const loss=remove('snake',v,board,i,s.limit);
+     const neighbour=v.adj[i][0];
+     const next=neighbour!==start&&v.adj[neighbour]?.length===2&&core('snake',v,neighbour)&&
+        !board[neighbour]?.lock&&!road(v.t[neighbour])&&!special.includes(v.t[neighbour])?neighbour:null;
+     const exposed=stats.exposed.includes(i);
+     if(exposed||loss.broken.length||loss.weakened.length||next!=null){
+       atRisk.push(i);
+       warnings.set(i,{...loss,next,weight:loss.broken.length*60+loss.weakened.length*28+(next!=null?16:0)+(exposed?12:0)});
+     }else if(guarded.has(i))supply.push(i);
+     else loose.push(i);
+   }
+   atRisk.sort((a,b)=>warnings.get(b).weight-warnings.get(a).weight);
+   return {...stats,loose,supply,atRisk,warnings};
+ }
  const axis=new Set(cells('E5 E6 E7 E8 E9'));
  const rewards=new Set(['prize','key','arch','vault']);
  const devices=new Set(['corrupt','mage','alch']);
@@ -59,14 +132,14 @@ function createChainGuard({start,at,cells,around,special,link,road,build,snake,i
  }
  // Reserve both the next room AND the future edge into it. A room can
  // occupy a seemingly empty square today and close a second loop tomorrow.
- function spareScore(v,i,k){
+ function spareScore(v,i,k,hand=[k]){
    const {l,r,linked,support}=chainStage(v),rs=road(k);
    const outerReady=linked||l===16&&r>=14;
    if(!central(i)||i===at('G4')&&!v.t.includes('arch')||k==='sac')return -Infinity;
    if(i===at('F8')||l<3&&i===at('C8'))return -Infinity;
    if(!rs&&!outerReady&&(i===at('E8')||i===at('E7')))return -Infinity;
    // Save alchemy for the first inner tile while the bridge is pending.
-   if(outerReady&&!v.t[at('G8')]&&k==='alch')return -Infinity;
+   if(outerReady&&!v.t[at('G8')]&&k==='alch'&&hand.indexOf(k)===hand.lastIndexOf(k))return -Infinity;
    if(!rs&&support.has(i)&&!linked)return -Infinity;
    // A filler must not tie the centre to an existing or future strand.
    // Device-to-Path conversions are separately evaluated below.
@@ -90,6 +163,7 @@ function createChainGuard({start,at,cells,around,special,link,road,build,snake,i
      if(w.level[j]<v.level[j]||w.power[j]<v.power[j]||v.adj[j].some(a=>!w.adj[j].includes(a)))return false;
    }
    if(g==='snake'&&central(i)&&chainStage(v).l<3&&approach(v,blocked)&&!approach(w,blocked))return false;
+   if(g==='snake'&&central(i)&&blockedBridge(v,w,blocked))return false;
    return true;
  }
  // Every prefix is evaluated separately. Reward expendable leaves and
@@ -124,6 +198,7 @@ function createChainGuard({start,at,cells,around,special,link,road,build,snake,i
      // A short viable approach makes later repairs cheaper.
      const feed=approach(v,s.blocked);
      if(feed)score-=3*(feed.length-feeds[0].length);
+     for(const p of pending(v,s.blocked))score-=(p.detour?22:0)+Math.max(0,p.path.length-4)*2;
    }
    return score;
  }
@@ -160,6 +235,6 @@ function createChainGuard({start,at,cells,around,special,link,road,build,snake,i
    }
    return {broken,weakened};
  }
- return {active,core,inspect,scenario,spareScore,hydraSpare,safe,delta,approach,remove,resilience};
+ return {active,core,inspect,watch,scenario,pending,blockedBridge,spareScore,hydraSpare,safe,delta,approach,remove,resilience};
 }
 if(typeof module!=='undefined')module.exports=createChainGuard;
