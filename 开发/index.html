@@ -26,6 +26,19 @@
   </div>
   <div class="stage">
    <div class="geometry" id="geometry"></div>
+   <div id="deployCue" aria-live="polite" hidden></div>
+   <svg id="deployArrow" aria-hidden="true" hidden>
+    <defs><marker id="moveTip" orient="auto" markerUnits="userSpaceOnUse" markerWidth="15" markerHeight="15" refX="13" refY="7.5">
+     <path d="M1 1L14 7.5 1 14 4 7.5Z" fill="#ffe091" stroke="#4c310c" stroke-linejoin="round"/>
+    </marker>
+    <mask id="deployMask" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
+     <rect width="100%" height="100%" fill="white"/><g id="keepNumbers" fill="black"/>
+    </mask></defs>
+    <g mask="url(#deployMask)">
+     <path id="moveShadow" stroke="#23190e" stroke-width="5" stroke-opacity=".83"/>
+     <path id="moveLine" stroke="#ffd577" stroke-width="2.4" stroke-dasharray="5 6" marker-end="url(#moveTip)"/>
+    </g>
+   </svg>
    <div class="board" id="board"></div>
    <div class="legend" id="legend"></div>
    <div class="legend2" id="legend2"></div>

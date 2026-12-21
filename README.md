@@ -14,6 +14,8 @@
 
 换手牌后重新截图，一张图可切换不同搭法试算。直接看推荐无需读档。点「同步到主界面」后才会记录盘面、手牌和选中的搭法。
 
+同步后，主界面的金色箭头从手牌提示卡指向目标格。点盘面数字或右侧步骤可预览，回到首步逐张确认。通货蛇庙会把合适的余牌接到中间，九头蛇优先补短支链。每步可查看断路、降阶或供电风险，瓦解后请重新截图。
+
 点「搭法图解」查看三类玩法的 33 段示意图和讲解摘要。可跳转[一般民众甲的三种搭法](https://www.bilibili.com/video/BV1fACeznELt/)及[Milkybk 的九头蛇与女王路线](https://www.bilibili.com/video/BV1cgJW6pENL/)对应时间。现有盘面会保留，视频中的旧版收益和随机结果仅供参考。
 
 程序在本机识别和计算，不上传截图、手牌或存档，不读取游戏内存，也不模拟点击。推荐基于可见信息和有限步数的搜索，游戏内实际可放位置优先。适配情况受布局、缩放和版本影响。桌面版优先使用 Edge 或 Chrome，备用网页版支持粘贴、拖入和手动录入。
@@ -34,6 +36,7 @@ node build.cjs
 node verify.cjs
 node queen-test.cjs
 node video-plan-test.cjs
+node chain-test.cjs
 pwsh -NoProfile -File .\桌面端\打包.ps1 -SmokeTest
 pwsh -NoProfile -File .\桌面端\打包.ps1
 pwsh -NoProfile -File .\桌面端\测试启动.ps1
@@ -47,7 +50,7 @@ pwsh -NoProfile -File .\安装包构建\生成安装包.ps1
 维护者在原签名账户中更新三段版本号，构建安装包后执行下列命令。将版本号换成待发布的版本。
 
 ```powershell
-$version = '1.6.1'
+$version = '1.7.0'
 pwsh -NoProfile -File .\发布\签名.ps1 -Installer "..\瓦尔神庙助手-$version-安装包.exe" -OutDir ".\发布\v$version"
 pwsh -NoProfile -File .\桌面端\测试更新.ps1 -ReleaseDir ".\发布\v$version"
 ```

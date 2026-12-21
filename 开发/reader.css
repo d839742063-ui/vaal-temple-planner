@@ -94,3 +94,7 @@ kbd{font:11px "Segoe UI",system-ui;border:1px solid #4d746a;background:#162b26;b
 @media(max-width:695px){.bar .brand{width:100%;justify-content:center}.bar .tools{width:100%;justify-content:center;gap:6px}.bar .brand img{width:28px;height:28px}.rChoices{grid-template-columns:repeat(4,minmax(0,1fr))}#reader .readFooter{gap:7px;padding:9px}.readTools{gap:5px}#rApply{padding-inline:12px}#capture kbd{display:none}.bar .tools button{height:32px}.readNote small{display:none}}
 @media(max-height:810px){.routeSteps{gap:5px}.routeMove{min-height:37px}.routeIndex,.routeHint,.routeProblem,.routeWarn{margin:7px 0}.rChoice{margin-top:8px}#rPlan{min-height:47px;padding:7px 12px}}
 @media(max-width:850px){.routeSteps{max-height:none}.readSide{border:0;border-top:1px solid #314348}.rDirective{gap:5px}.rDirective em{font-size:19px}.rDirective b{padding:3px 6px;font-size:12px}#rPlan{padding:8px}.rDirective strong{font-size:14px}.readerTitle h2{font-size:14px}}
+
+#rPlan .rChain{flex:1 0 100%;font-size:12px;color:#b5ebd7;line-height:1.5}
+#rPlan:has(.rChain){row-gap:3px}
+@media(max-height:810px){#reader:has(.rChain) #rView{max-height:48vh}}

@@ -234,6 +234,9 @@ function cutSite(s,v,board){
  }
  return -1;
 }
+const chains=(typeof module==='undefined'?createChainGuard:require('./chains.js'))({
+ start,at,cells,around,special,link,road,build,snake,inner,rim,hydra,chainStage,isEdge,cutSite
+});
 const stageCache=new WeakMap();
 function chainStage(v){
  if(stageCache.has(v))return stageCache.get(v);
@@ -241,14 +244,14 @@ function chainStage(v){
  // Roads approach the outside corner from inside the board. Do not build
  // through the outer strand merely because the next room cannot attach.
  const support=new Set();
- if(l>=1&&l<3)for(const i of cells('E8 E7 D7 C7 B7 B8'))support.add(i);
+ if(l<3)for(const i of chains.approach(v)||cells('E8 E7 D7 C7 B7 B8'))support.add(i);
  if(l>=3&&l<5)for(const i of cells('E8 E7 D7 C7 B7 A7'))support.add(i);
  if(r>=5&&r<11)for(const i of cells('E8 E7 E6 F6 G6 G5 G4 G3 G2 H'+(r<7?6:r<9?4:2)))support.add(i);
  if(l>=5&&l<11)for(const i of cells('E8 E7 D7 C7 C6 C5 C4 C3 C2 B'+(l<7?6:l<9?4:2)))support.add(i);
  const stage={l,r,linked,support};stageCache.set(v,stage);return stage;
 }
 function sideBroken(v,i){
- return (left.includes(i)?left:right).some(a=>v.reached[a]&&!snakeMatch(v,a)&&!road(v.t[a]));
+ return (left.includes(i)?left:right).some(a=>v.reached[a]&&!snakeMatch(v,a)&&(!road(v.t[a])||a===left[0]));
 }
 function snakeScore(v,k,i){
  const rs=road(k),{l,r,linked,support}=chainStage(v);
@@ -260,7 +263,7 @@ function snakeScore(v,k,i){
    if(k===snake[i])return 119;
    if(armDetour(i)&&k==='arm'&&!legal(v,i,'cmd'))return 110;
  }
- if(support.has(i)&&rs)return 54;
+ if(support.has(i)&&rs)return 58;
  if(i===at('G4')&&!v.t.includes('arch'))return -Infinity;
  if(isEdge(i)){
    // Allow an existing off-template strand to continue, but never start one
@@ -275,11 +278,7 @@ function snakeScore(v,k,i){
    if(!linked&&rs&&y(i)<=5&&x(i)===7&&r>=5)return 14;
    return -Infinity;
  }
- if(k==='sac')return -Infinity;
- if(y(i)===7&&(x(i)===3||x(i)===5))return -Infinity;
- if(rs)return x(i)===4?30:12;
- if(support.has(i)||x(i)===4&&y(i)>=5)return -Infinity;
- return ['smith','golem','mage','corrupt'].includes(k)?-7:10;
+ return chains.spareScore(v,i,k);
 }
 function report(s,v){
  if(isQueen(s.goal))return Q.report(s,v);
@@ -301,6 +300,13 @@ function report(s,v){
    return {progress,next};
  }
  const {l,r,linked}=chainStage(v),n=pathCount(v,inner);
+ const protection=chains.inspect('snake',v,s.board);
+ const exposed=protection.exposed.map(label);
+ const buffers=[
+   {name:'支线末端',n:protection.loose.length,weak:!protection.loose.length},
+   {name:'主链未保护末端',n:exposed.slice(0,3).join(' / ')||'无',weak:!!exposed.length},
+   ...(protection.risk.length?[{name:'变路易串链',n:protection.risk.slice(0,2).map(label).join(' / '),weak:true}]:[])
+ ];
  const progress=linked?'外圈已接 · 内链 '+n+'/'+inner.length:'左链 '+l+'/'+left.length+' · 右链 '+r+'/'+right.length;
  const gap=[left[l],right[r]].find(i=>i!=null&&(s.blocked.includes(i)||v.t[i]&&!snakeMatch(v,i)));
  const waiting=[left[l],right[r]].find(i=>i!=null&&!v.t[i]&&['golem','mage'].includes(snake[i])&&!legal(v,i,snake[i]));
@@ -314,18 +320,21 @@ function report(s,v){
  else if(waiting!=null)next=label(waiting)+' 暂不能直连。先铺内侧临时通路，缺红剑时保持缺口。';
  else if(l<2)next='从 D9 魔像、C9 铁匠起手。右路 F9 留通路，G9 接奇术师。';
  else next='左侧交替接魔像和铁匠，右侧交替接奇术师和腐化。中间留缓冲。';
- return {progress,next};
+ return {progress,next,buffers};
 }
 function quick(s,v,k,i,bypass){
  const g=s.goal,mid=x(i)===4,rs=road(k);
  if(i===start)return rs?90:-Infinity;
  if(canMerge(v)){
    if(i===5&&k==='mage'&&g!=='snake')return -Infinity;
-   if(g==='snake'&&(!readySword(s,v)||i!==5||k!=='mage'))return -Infinity;
+   if(g==='snake'&&isEdge(i)&&(i!==5||k!=='mage'||!readySword(s,v)))return -Infinity;
  }
  const linked=around[i].filter(j=>v.reached[j]&&link(k,v.t[j])).length,loop=Math.max(0,linked-1);
  if(g==='snake')return snakeScore(v,k,i);
- if(g==='hydra')return hydra.score(v,k,i,bypass);
+ if(g==='hydra'){
+   const main=hydra.score(v,k,i,bypass);
+   return main===-Infinity?chains.hydraSpare(v,i,k):main;
+ }
  if(g==='forge')return bypass?.includes(i)?rs?95:-Infinity:forgeScore(v,k,i)-loop*(y(i)<=3?2:16);
  let pts=Q.adjust(s,v,k,i,bypass);
  if(bypass?.includes(i))return pts;
@@ -394,12 +403,13 @@ function allowed(s,v,k){
 // Relax the strategic score threshold only. Never bypass placement or exclusion rules.
 function alternative(s){
  const v=build(s.board,s.limit),g=s.goal,bypass=detour(v,s);
- if(g==='snake'&&(canMerge(v)||cutSite(s,v,s.board)>=0))return null;
+ if(g==='snake'&&cutSite(s,v,s.board)>=0)return null;
  let choice=null,best=-Infinity;
  for(const k of new Set(s.hand))for(const i of allowed(s,v,k)){
    const board=s.board.slice();board[i]={t:k};
    const w=build(board,s.limit);
    if(!w.reached[i]||v.wave.some(j=>!w.reached[j])||!Q.final(s,v,w)||g==='hydra'&&!hydra.valid(v,w,i)||g==='snake'&&(w.loops>v.loops||!snakeMove(s,v,w,board,i,k)))continue;
+   if(chains.active(g)&&!chains.safe(g,v,w,i,s.blocked))continue;
    const score=quick(s,v,k,i,bypass)+bonus(w,g);
    if(score>best){best=score;choice={i,k};}
  }
@@ -413,7 +423,8 @@ function grants(s){
 function solve(s){
  const extra=grants(s),pool=s.hand.concat(extra.map(m=>m.room)),groups=new Map();
  for(const m of extra){if(!groups.has(m.room))groups.set(m.room,[]);groups.get(m.room).push(m.slot);}
- const g=s.goal,base=build(s.board,s.limit),baseBonus=bonus(base,g),width=pool.length>7?26:42;
+ const g=s.goal,base=build(s.board,s.limit),strategic=v=>bonus(v,g)+(chains.active(g)?chains.resilience(s,v):0);
+ const baseBonus=strategic(base),width=pool.length>7?26:42;
  if(g==='snake'&&cutSite(s,base,s.board)>=0)return {steps:[],checked:0};
  let best={score:0,steps:[]},beam=[{v:base,board:s.board,hand:pool,steps:[],score:0,immediate:0}],checked=0;
  for(let n=0;n<pool.length;n++){
@@ -426,6 +437,7 @@ function solve(s){
     for(const i of allowed(s,v,k)){
      // Saving a finite medallion is preferable to filling an unhelpful gap.
      let p=quick(s,v,k,i,bypass)-(medalSlot==null?0:19);
+     if(chains.active(g)&&medalSlot==null)p+=12;
      if(p>-85)cand.push({i,k,p,medalSlot});
     }
    }
@@ -438,14 +450,16 @@ function solve(s){
     const steps=parent.steps.concat(medalSlot==null?{i,k}:{i,k,medalSlot});
     const hash=steps.map(q=>q.i+'='+q.k).sort().join(',');
     if(seen.has(hash))continue;
-    seen.add(hash);
     const board=parent.board.slice();board[i]={t:k};
     const w=build(board,s.limit);checked++;
     if(!w.reached[i]||v.wave.some(j=>!w.reached[j]))continue;
     if(g==='snake'&&!snakeMove(s,v,w,board,i,k)||g==='hydra'&&!hydra.valid(v,w,i))continue;
+    if(chains.active(g)&&!chains.safe(g,v,w,i,s.blocked))continue;
+    seen.add(hash);
     const hand=parent.hand.slice();hand.splice(hand.indexOf(k),1);
-    const immediate=parent.immediate+p*(1-n*.012);
-    const score=immediate+bonus(w,g)-baseBonus+(g==='snake'&&w.loops>v.loops?76:0);
+    const adjustment=chains.active(g)?chains.delta(g,v,w,i,medalSlot!=null):0;
+    const immediate=parent.immediate+p*(1-n*.012)+adjustment;
+    const score=immediate+strategic(w)-baseBonus+(g==='snake'&&w.loops>v.loops?76:0);
     const child={score,immediate,steps,board,hand,v:w};
     if(score>best.score+0.01&&Q.final(s,base,w))best=child;
     if(g!=='snake'||w.loops<=v.loops)next.push(child);
@@ -457,7 +471,7 @@ function solve(s){
  }
  return {steps:best.steps,checked};
 }
-return {hydra,isQueen,report,routeGuide,template,cutSite,readySword,joined,canMerge,ids,start,end,label,x,y,pos,dirs,around,road,mask,types,special,extras,link,templates,build,legal,allowed,grants,solve,alternative,match,dist,isEdge,points};
+return {hydra,chains,isQueen,report,routeGuide,template,cutSite,readySword,joined,canMerge,ids,start,end,label,x,y,pos,dirs,around,road,mask,types,special,extras,link,templates,build,legal,allowed,grants,solve,alternative,match,dist,isEdge,points};
 })();
 if(typeof module!=='undefined')module.exports=Temple;
 if(typeof document==='undefined'&&typeof self!=='undefined')self.onmessage=e=>{try{self.postMessage(Temple.solve(e.data));}catch(err){self.postMessage({error:String(err)});}};

@@ -69,6 +69,7 @@ const M=(()=>{
    const v=T.build(board,state.limit);
    const sac=sacrifice(state,steps,v,board);
    const taken=new Set([T.start,sac?.i,sac?.chamber]);
+   const chain=state.goal==='snake'?T.chains.inspect('snake',v,board):null;
    const available=i=>!taken.has(i)&&!board[i].plus&&!board[i].lock&&!T.special.includes(v.t[i])&&v.t[i]!=='vault';
    const after=steps.length?'放牌后':'开庙前';
    const used=new Set(),rows=[];
@@ -107,7 +108,11 @@ const M=(()=>{
            if(T.road(t))score=T.match(state.goal,i,t,v)?80:0;
            if(['forge','hydra'].includes(state.goal)&&t==='power')score+=125;
            if(['forge','hydra'].includes(state.goal)&&i===67&&T.road(t))score+=70;
-           if(state.goal==='snake'&&i===77)continue;
+           if(chain){
+             // Don't spend the lock on expendable padding or a future cut.
+             if(i===77||T.road(t)||chain.padding.has(i)||!chain.main.includes(i))continue;
+             score+=chain.exposed.includes(i)?175:chain.risk.includes(i)?70:30;
+           }
            if(score<20)continue;
            score+=v.level[i]*8+(v.adj[i].length===1?23:0);
          }
@@ -117,7 +122,7 @@ const M=(()=>{
        if(!list.length){r.note=upgrade?'暂无合适的未满阶核心房。':'暂时没有适合保护的关键格。';continue;}
        const i=r.i=list[0].i;taken.add(i);r.kind='target';
        r.text=after+' · '+T.label(i)+' '+N(v.t[i])+(upgrade?' '+v.level[i]+'→'+(v.level[i]+1)+' 阶':'');
-       r.note=upgrade?'先看实机等阶和升级预览，满阶或已有纹章就留用。':'仅保这一格免于下次瓦解，确认游戏亮格再用。';
+       r.note=upgrade?'先看实机等阶和升级预览，满阶或已有纹章就留用。':(chain?.exposed.includes(i)?'这是外露的主链末端。':'')+'仅保这一格免于下次瓦解，确认游戏亮格再用。';
        continue;
      }
      if(used.has(m.id)){r.note='留待下一次机会，使用后先核对新面板。';continue;}

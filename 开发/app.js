@@ -67,13 +67,18 @@ function validate(o){
   if(!o[k].every(a=>k==='blocked'?T.ids.includes(a)&&!q.board[a]:k==='ban'?typeof a==='string'&&cards.includes(a.split('@')[0])&&/^\w+@([0-9]|[1-7][0-9]|80)$/.test(a):cards.includes(a)))throw Error();
   q[k]=o[k].slice();
  }
+ // Screenshot card numbers may have gaps for special cards and earlier moves.
+ if(Array.isArray(o.handNos)&&o.handNos.length===q.hand.length&&
+    o.handNos.every((n,j,a)=>Number.isInteger(n)&&n>(a[j-1]||0)&&n<=16))q.handNos=o.handNos.slice();
  q.redraw=!!o.redraw;q.medals=M.clean(o.medals);q.rewardPhase=!!o.rewardPhase;q.sacReview=!!o.sacReview;
  if(o.sacrifices!=null&&(!Number.isInteger(o.sacrifices)||o.sacrifices<0||o.sacrifices>16))throw Error();
  q.sacrifices=o.sacrifices||0;
  return q;
 }
 let s=empty(),saved=true,storageWarn=false,demo=null,undo=[],redo=[],view,plan=[],checked=0,computing=false,failed=false;
-let editing=false,brush='arch',square=false,guides=true,sel=-1,worker,delay,toastTimer,lastFocus=-1;
+let editing=false,brush='arch',square=false,guides=true,sel=-1,worker,delay,toastTimer,activeStep=0;
+const handNumber=index=>s.handNos?.[index]??index+1;
+const sourceText=(j,slot)=>slot!=null?'纹章 '+(slot+1):j>=0?'第 '+handNumber(j)+' 张':'请核对';
 try{const data=localStorage.getItem(slot);if(data)s=validate(JSON.parse(data));}
 catch{storageWarn=true;saved=false;}
 const engineUrl=URL.createObjectURL(new Blob([$('engine').textContent],{type:'text/javascript'}));
@@ -92,7 +97,7 @@ function stepBack(back=true){
  if(!a.length)return;b.push(s);s=a.pop();sel=-1;refresh();
 }
 function refresh(){
- persist();view=T.build(s.board,s.limit);plan=[];failed=false;checked=0;
+ persist();view=T.build(s.board,s.limit);plan=[];activeStep=0;failed=false;checked=0;
  clearTimeout(delay);worker?.terminate();worker=null;
  computing=!editing&&!s.redraw&&!!(s.hand.length||T.grants(s).length);paint();
  if(computing)delay=setTimeout(()=>{
@@ -131,7 +136,10 @@ function geometry(){
 function hintText(){
  if(editing)return '<b>'+N(brush)+'</b>　'+({stop:'点击空格设置或取消禁放。禁放会跨轮保留。',clear:'点击已消失的房间，或取消禁放。',level:'点击已建房间，按游戏状态调整等阶或保护。',arch:'点当前筑师位置，再补录已建房间。',key:'只点游戏中实际出现钥匙房的位置。'}[brush]||'点击格子记录实际房间，可连续录入。');
  if(sel>=0)return '正在手动放置 <b>'+N(s.hand[sel])+'</b>，点亮起的格子落牌。'+btn('cancel','取消','link');
- if(plan.length)return '<b>'+T.label(plan[0].i)+'</b>　'+detail(plan[0]);
+ if(plan.length){
+  const hint=chainHint(s,plan,activeStep);
+  return '<b>'+T.label(plan[activeStep].i)+'</b>　'+(hint||detail(plan[activeStep]));
+ }
  return '<b>'+routeTitle(s.goal)+'</b>　'+modes[s.goal][3];
 }
 function simBoard(state,steps){
@@ -140,7 +148,8 @@ function simBoard(state,steps){
 }
 function routeInfo(state,steps=[]){
  const v=T.build(simBoard(state,steps),state.limit),r=T.report(state,v);
- const bars=r.buffers?'<div class="hydraBuffers" title="每个数字是最后一间铁匠或发电机后，已接上的连续缓冲房数量。短横线表示未成形，问号表示分叉待核对。">缓冲 '+r.buffers.map(a=>'<em class="'+(a.weak?'low':'')+'">'+a.name+' '+a.n+'</em>').join('')+'</div>':'';
+ const caption=state.goal==='snake'?'支线末端仅统计当前可单独移除的末端位置。主链未保护末端按已标记的保护状态统计。实际瓦解随机。':'每个数字是最后一间铁匠或发电机后的连续缓冲房数量。横线表示未成形，问号表示分叉待核对。';
+ const bars=r.buffers?'<div class="hydraBuffers" title="'+caption+'">'+(state.goal==='snake'?'瓦解检查 ':'缓冲 ')+r.buffers.map(a=>'<em class="'+(a.weak?'low':'')+'">'+a.name+' '+a.n+'</em>').join('')+'</div>':'';
  const cut=T.cutSite(state,v,simBoard(state,steps));
  const tip=cut>=0?'先核对红剑能否只拆 '+T.label(cut)+'。拆完重新截图，别继续放牌。':r.next;
  return '<div class="routeInfo"><b>'+(steps.length?'按推荐放完 · ':'')+r.progress+'</b><span>'+tip+'</span>'+bars+'</div>';
@@ -189,6 +198,55 @@ function detail({k,i}){
  if(s.goal==='snake')return T.isEdge(i)?'沿外圈延伸，留意下一步是否需要临时接路。':'利用内圈补缓冲房，避免主链成环。';
  return '补齐侧翼的相邻组合，保留主通路。';
 }
+// Keep the pointer entirely inside the board stage. Its endpoints move with
+// the actual rendered source card and cell, including in square view.
+function drawDeployArrow(){
+ const arrow=$('deployArrow'),cue=$('deployCue'),tile=$('board').querySelector('.cell.next');
+ arrow.toggleAttribute('hidden',cue.hidden||!tile);
+ if(cue.hidden||!tile)return;
+ const box=arrow.getBoundingClientRect(),src=cue.getBoundingClientRect(),dst=tile.getBoundingClientRect();
+ const top=src.width>box.width*.5,iconBox=cue.querySelector('.art').getBoundingClientRect();
+ const x0=(top?iconBox.x+iconBox.width/2:src.right)-box.left;
+ const y0=(top?src.bottom:src.y+src.height/2)-box.top;
+ const cx=dst.x+dst.width/2-box.left,cy=dst.y+dst.height/2-box.top;
+ const angle=Math.atan2(cy-y0,cx-x0),a=Math.cos(angle),b=Math.sin(angle);
+ tile.classList.toggle('sideBadge',b>.72);
+ const edge=dst.width/2/(square?Math.max(Math.abs(a),Math.abs(b)):Math.abs(a)+Math.abs(b));
+ const path='M'+x0+' '+y0+'L'+(cx-a*(edge+3))+' '+(cy-b*(edge+3));
+ // Keep step numbers readable where a long pointer crosses another move.
+ $('keepNumbers').innerHTML=Array.from($('board').querySelectorAll('.planned b'),badge=>{
+   const r=badge.getBoundingClientRect();
+   return '<circle cx="'+(r.x+r.width/2-box.x)+'" cy="'+(r.y+r.height/2-box.y)+'" r="'+(r.width/2+1.5)+'"/>';
+ }).join('');
+ $('moveShadow').setAttribute('d',path);$('moveLine').setAttribute('d',path);
+}
+function deployment(steps){
+ const cue=$('deployCue'),step=handSteps(steps,s.hand)[activeStep];
+ cue.hidden=!step;
+ if(!step){cue.innerHTML='';drawDeployArrow();return;}
+ const {i,k,handIndex,medalSlot}=step,src=sourceText(handIndex,medalSlot);
+ const phase=activeStep?'预览第 '+(activeStep+1)+' 步':'先放';
+ const after=preview(activeStep+1),near=after.adj[i]||[];
+ const prev=steps[activeStep-1]?.i,ref=near.includes(prev)?prev:near.find(j=>after.reached[j]);
+ let relative='';
+ if(ref!=null){
+   const dirs=square?['正上','正右','正下','正左']:['右上','右下','左下','左上'];
+   relative=T.label(ref)+' '+dirs[T.dirs[ref].indexOf(i)]+'方一格';
+ }
+ cue.innerHTML='<small>'+phase+'</small><strong>'+src+'</strong>'+art(k,29)+
+  '<span class="deployName">'+(medalSlot!=null?'送房 · ':'')+N(k)+'</span>'+
+  '<b>'+icon('arr',17)+T.label(i)+'</b><span class="deployRef">'+relative+'</span>';
+ drawDeployArrow();
+}
+function focusMove(i){
+ const n=plan.findIndex(m=>m.i===i);
+ if(n<0||editing||sel>=0)return;
+ activeStep=n;
+ const keyboard=document.activeElement?.matches(':focus-visible');
+ board();result();
+ if(keyboard)document.querySelector('.step[aria-pressed="true"]')?.focus({preventScroll:true});
+ if(matchMedia('(max-width:695px)').matches)$('deployCue').parentNode.scrollIntoView({block:'nearest'});
+}
 function board(){
  const g=s.goal,temp=T.template(g,view),picked=sel>=0?s.hand[sel]:null;
  const opts=picked?T.allowed(s,view,picked):[],previews=editing||picked?[]:plan;
@@ -200,12 +258,15 @@ function board(){
   const ghost=!a&&!z&&!b&&guides&&!editing&&!picked?temp[i]:null,k=a||z?.k||ghost;
   let txt=T.label(i),tip=txt,cl='cell';
   if(a){cl+=' built';if(!view.reached[i])cl+=' isolated';tip+=' · '+desc(a)+(T.road(a)||T.special.includes(a)?'':' · 预计 '+view.level[i]+' 阶')+(view.power[i]?' · 供能 '+view.power[i]:'')+(s.board[i].lock?' · 已标记保护':'')+(!view.reached[i]?' · 未连通':'');}
-  else if(z){cl+=' planned'+(z.n===1?' next':'');tip+=' · 第 '+z.n+' 步 '+desc(k);}
+  else if(z){cl+=' planned'+(z.n===activeStep+1?' next':'');tip+=' · 第 '+z.n+' 步 '+desc(k);}
   else if(b){cl+=' unused';tip+=' · 已禁放';}
   else if(ghost){cl+=' ghost';tip+=' · 参考位 '+(T.road(ghost)?'通路':N(ghost));}
   if(lit)cl+=' lit';
   let content=b?icon('stop',15):k?icon(k,'58%',square):'<em>'+txt+'</em>';
-  if(z)content+='<b>'+z.n+'</b>';
+  if(z){
+   if(z.n===activeStep+1)content='<strong class="targetId">'+txt+'</strong>';
+   content+='<b>'+z.n+'</b>';
+  }
   if(a&&s.board[i].lock)content+='<u>'+icon('lock',11)+'</u>';
   if(a&&!T.road(a)&&!T.special.includes(a))content+='<small>'+['','Ⅰ','Ⅱ','Ⅲ','Ⅳ'][view.level[i]]+'</small>';
   if(a&&view.power[i])content+='<i></i>';
@@ -224,6 +285,7 @@ function board(){
  $('hint').innerHTML=hintText();
  $('legend').innerHTML=btn('ghost',icon('layers',15)+(guides?' 隐藏参考位':' 显示参考位'),'subtle')+(s.ban.length?btn('unban','取消排除 '+s.ban.length,'link'):'');
  $('legend2').innerHTML='<span class="bullet">已建</span><span class="bullet gold">推荐</span>'+(guides&&!editing?'<span class="bullet dim">参考</span>':'');
+ deployment(previews);
 }
 function summary(){
  const sim=plan.length>0&&sel<0, v=sim?preview():view;
@@ -250,16 +312,16 @@ function notes(){
 }
 function result(){
  const h=s.hand;
- const ordered=handSteps(plan,h),firstHand=sel<0?ordered[0]?.handIndex:-1;
- const sourceText=(j,slot)=>slot!=null?'纹章 '+(slot+1):j>=0?'第 '+(j+1)+' 张':'请核对';
- let slotHtml=h.map((k,j)=>'<div class="slot '+(sel===j?'select':j===firstHand?'suggested':'')+'"><button data-a="sel/'+j+'" aria-label="'+sourceText(j)+' '+N(k)+'" data-tip="'+sourceText(j)+' · '+desc(k)+' · 点此手动放置"><span class="slotId">'+(j+1)+'</span>'+art(k,21)+'<small>'+S(k)+'</small></button>'+btn('drop/'+j,icon('close',10),'del','移除'+sourceText(j))+'</div>').join('');
+ const ordered=handSteps(plan,h),focus=sel<0?ordered[activeStep]:null;
+ let slotHtml=h.map((k,j)=>'<div class="slot '+(sel===j?'select':j===focus?.handIndex?'suggested':'')+'"><button data-a="sel/'+j+'" aria-label="'+sourceText(j)+' '+N(k)+'" data-tip="'+sourceText(j)+' · '+desc(k)+' · 点此手动放置"><span class="slotId">'+handNumber(j)+'</span>'+art(k,21)+'<small>'+S(k)+'</small></button>'+btn('drop/'+j,icon('close',10),'del','移除'+sourceText(j))+'</div>').join('');
  for(let i=h.length;i<6;i++)slotHtml+='<div class="slot blank">'+icon('plus',14)+'</div>';
- let hand='<div class="hand panel"><div class="head"><h2>本轮手牌 <strong>'+h.length+'</strong></h2>'+(h.length?btn('wipe','清空','link'):'<small>通常 6 张</small>')+'</div><div class="slots">'+slotHtml+'</div>'+(h.length?'<p class="handNumbers">按上方手牌编号，特殊卡不计入</p>':'')+'</div>';
+ let hand='<div class="hand panel"><div class="head"><h2>本轮手牌 <strong>'+h.length+'</strong></h2>'+(h.length?btn('wipe','清空','link'):'<small>通常 6 张</small>')+'</div><div class="slots">'+slotHtml+'</div>'+(h.length?'<p class="handNumbers">'+(s.handNos?'沿用本次截图左栏原编号，确认后不改号':'按上方手牌编号，特殊卡不计入')+'</p>':'')+'</div>';
  const report=M.advise(s,plan),review=s.medals.filter(m=>m.review).length;
  const lines=computing?[]:M.summary(report);
- hand+= '<div class="mBar"><button data-a="medals" class="mOpen">'+icon('prize',16)+' 纹章 '+s.medals.length+'/6'+(s.sacrifices?' · 献祭间 ×'+s.sacrifices:'')+'<b>'+(review?'核对 '+review:'查看与调整')+' ›</b></button>'+
+ hand+= '<div class="mBar'+(focus?.medalSlot!=null?' giftFocus':'')+'"><button data-a="medals" class="mOpen">'+icon('prize',16)+' 纹章 '+s.medals.length+'/6'+(s.sacrifices?' · 献祭间 ×'+s.sacrifices:'')+'<b>'+(focus?.medalSlot!=null?'用纹章 '+(focus.medalSlot+1)+' 送房':review?'核对 '+review:'查看与调整')+' ›</b></button>'+
   (lines.length?'<div class="mQuick">'+lines.map(t=>'<div>'+t+'</div>').join('')+'</div>':'')+'</div>';
  const [,ico,description]=modes[s.goal],title=routeTitle(s.goal);
+ const remainder=()=>chainRemainder(s,plan);
  let inside='',warn=notes();
  if(editing){
   inside='<div class="intro"><h3>按游戏实况调整</h3><p>选择左侧工具，再点盘面。先用擦除移走瓦解的房间，变成道路的格子直接改为通路。</p><p>建筑师、钥匙和奖励房要按游戏位置补录。禁放可以留出你想保留的格子。</p>'+btn('edit','完成校准 '+icon('ok'),'primary')+'</div>';
@@ -274,10 +336,11 @@ function result(){
   const m=ordered[0],left=h.length-ordered.filter(a=>a.medalSlot==null).length;
   inside='<div class="sequence">'+ordered.map(({k,i,handIndex,medalSlot},j)=>{
    const source=sourceText(handIndex,medalSlot),target=T.label(i);
-   return '<button class="step '+(j===0?'first':'')+'" data-a="focus/'+i+'" aria-label="第 '+(j+1)+' 步，'+source+' '+N(k)+' 放到 '+target+'" data-tip="'+source+' · '+desc(k)+' → '+target+' · 在盘面定位"><i>'+(j+1)+'</i><small class="moveSource">'+source+'</small>'+art(k,19)+'<span class="moveName">'+N(k)+'</span><b>'+target+'</b></button>';
+   return '<button class="step '+(j===activeStep?'first':'')+'" aria-pressed="'+(j===activeStep)+'" data-a="focus/'+i+'" aria-label="第 '+(j+1)+' 步，'+source+' '+N(k)+' 放到 '+target+'" data-tip="'+source+' · '+desc(k)+' → '+target+' · 在盘面定位"><i>'+(j+1)+'</i><small class="moveSource">'+source+'</small>'+art(k,19)+'<span class="moveName">'+N(k)+'</span><b>'+target+'</b></button>';
   }).join('')+'</div>'+
-   '<p class="minor">'+(left?'建议暂留 '+left+' 张。':'')+'每确认一步，重新编号并推荐。</p>'+
-   '<div class="actions">'+btn('confirm','已放 '+T.label(m.i)+'，确认此步 '+icon('ok'),'primary')+btn('ban','这格放不了，换个方案','link')+'</div>';
+   '<p class="minor">'+(left?remainder()||'建议暂留 '+left+' 张。':'')+'点步骤看连线，确认后自动重算。</p>'+
+   '<div class="actions">'+(activeStep?btn('first',icon('undo')+' 回到首步 '+T.label(m.i),'outline')+'<small>正在预览，请先按第 1 步放牌</small>':
+   btn('confirm','已放 '+T.label(m.i)+'，确认此步 '+icon('ok'),'primary')+btn('ban','这格放不了，换个方案','link'))+'</div>';
  }else if(!h.length&&!s.used.length&&!M.has(s)){
   const how=desktopCapture?desktopCapture.prompt('intro'):'按 Ctrl + V 粘贴完整神庙截图';
   inside='<div class="intro"><div class="medal">'+icon(ico,30)+'</div><h3>'+title+'</h3><p>'+description+'</p><ol><li>'+how+'</li><li>核对手牌，或从左侧手动录入</li><li>跟着盘面编号逐张放置</li></ol>'+btn('demo',demo?'退出示例':'试算一手牌 '+icon('arr',16),'outline')+'</div>';
@@ -287,7 +350,7 @@ function result(){
   const fallback=alt?handSteps([alt],h)[0]:null;
   const option=fallback&&fallback.handIndex>=0?
    '<div class="fallback">若必须放牌，可选'+btn('sel/'+fallback.handIndex,sourceText(fallback.handIndex)+art(fallback.k,18)+N(fallback.k)+' → <b>'+T.label(fallback.i)+'</b>','outline','选中'+sourceText(fallback.handIndex)+'，再点 '+T.label(fallback.i))+'</div>':'';
-  inside='<div class="intro"><h3>'+(h.length?(can?'建议留空关键位置':'暂无可用落点'):'这手牌已放完')+'</h3><p>'+(h.length?(can?'继续放牌可能占用主路或破坏目标布局。'+(option?'':'点手牌查看可用格。'):'检查通路朝向、禁放格和已排除的方案。也可以补录新牌。'):'本轮已确认 '+s.used.length+' 张。关庙后进入下一轮，按实际瓦解结果校准。')+'</p>'+option+btn('edit','核对盘面','outline')+'</div>';
+  inside='<div class="intro"><h3>'+(h.length?(can?'建议留空关键位置':'暂无可用落点'):'这手牌已放完')+'</h3><p>'+(h.length?remainder()||(can?'继续放牌可能占用主路或破坏目标布局。'+(option?'':'点手牌查看可用格。'):'检查通路朝向、禁放格和已排除的方案。也可以补录新牌。'):'本轮已确认 '+s.used.length+' 张。关庙后进入下一轮，按实际瓦解结果校准。')+'</p>'+option+btn('edit','核对盘面','outline')+'</div>';
  }
  if(!editing&&!computing&&!failed&&!plan.length&&sel<0&&M.has(s)){
   inside='<div class="afterPlan">'+(report.sac?'<p class="warning">'+report.sac.text+'。'+report.sac.note+'</p>':'')+

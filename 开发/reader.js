@@ -108,7 +108,10 @@
     next.blocked=next.blocked.filter(i=>!next.board[i]);
   }
   if(useHand){
-    next.redraw=false;next.hand=scan.hand.map(c=>c.k).filter(k=>allowed.has(k));
+    next.redraw=false;
+    const ordinary=scan.hand.filter(c=>allowed.has(c.k));
+    next.hand=ordinary.map(c=>c.k);
+    next.handNos=ordinary.map(c=>c.i+1);
     next.sacrifices=scan.hand.filter(c=>c.k==='action'&&!c.review).length;
     next.rewardPhase=!next.hand.length&&!next.sacrifices&&scan.hand.some(c=>c.k==='prize'||c.k==='key');
   }
@@ -176,14 +179,17 @@
   const prior=useBoard?scan.board.filter(c=>c.prior).map(c=>T.label(c.i)):[];
   const warn=qs?'<p class="routeWarn">有 '+qs+' 处待核对。'+(prior.length?prior.join('、')+' 暂用原记录。':'')+'请先点「修正识别」检查橙色问号。</p>':'';
   const reason=alternative?'<p class="routeWarn">建议先留空，避免占用关键位置。若本轮必须放牌，可试下面这一步。</p>':'';
-  const tip=!step?'':alternative?'仅作备选，请以游戏内亮格为准。':unused.length?'第 '+unused.join('、')+' 张暂不放，留出后续位置。':'点任一步，查看手牌到目标格的连线。';
+  const why=!pending&&step&&!alternative?chainHint(draft(),previewSteps,whichStep):'';
+  const rest=!pending&&useBoard&&useHand&&!conflict()&&!alternative?chainRemainder(draft(),previewSteps):'';
+  const tip=!step?'':alternative?'仅作备选，请以游戏内亮格为准。':rest||(unused.length?'第 '+unused.join('、')+' 张暂不放，留出后续位置。':'点任一步，查看手牌到目标格的连线。');
   const savedScroll=list.querySelector('.routeSteps')?.scrollTop||0;
   list.innerHTML=warn+reason+(step?
     '<div class="routeIndex">手牌按左栏从上往下数，纹章看右栏绿号</div><div class="routeSteps">'+lines+'</div><p class="routeHint">'+tip+'</p>':
-    '<p class="routeProblem">'+status+'</p>')+
+    '<p class="routeProblem">'+(rest||status)+'</p>')+
     '<div class="routeActions">'+(step&&whichStep===0?b('avoid','第一步放不了，换个方案','link'):'')+
     (excludedMoves.length?b('restore','恢复排除','link'):'')+'</div>';
   if(step)list.querySelector('.routeSteps').scrollTop=savedScroll;
+  if(why)plan.insertAdjacentHTML('beforeend','<small class="rChain">'+why+'</small>');
   const ops=report();
   if(!pending&&(scan.medals.length||ops.sac)){
    const info=M.summary(ops);

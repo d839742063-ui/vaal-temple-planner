@@ -8,12 +8,15 @@ function confirmAction(title,body,text,action){
  modal(title,'<p>'+body+'</p><div class="modalBtns">'+btn('close','取消')+'<button id="apply" class="primary">'+text+'</button></div>');
  $('apply').onclick=()=>{close();action();};
 }
-function put(i,k,medalSlot){
- const ok=medalSlot==null?s.hand.includes(k):T.grants(s).some(m=>m.slot===medalSlot&&m.room===k);
+function dropHand(index){
+ s.hand.splice(index,1);s.handNos?.splice(index,1);
+}
+function put(i,k,medalSlot,handIndex=s.hand.indexOf(k)){
+ const ok=medalSlot==null?s.hand[handIndex]===k:T.grants(s).some(m=>m.slot===medalSlot&&m.room===k);
  if(!ok||!T.allowed(s,view,k).includes(i))return toast('当前落点不可用，检查方向或盘面。');
  update(()=>{
   s.board[i]={t:k};
-  if(medalSlot==null)s.hand.splice(s.hand.indexOf(k),1);
+  if(medalSlot==null)dropHand(handIndex);
   else s.medals=s.medals.filter(m=>m.slot!==medalSlot);
   s.used.push(k);
  });
@@ -55,7 +58,7 @@ function confirmSpecial(slot){
  confirmAction('记录纹章 '+(slot+1)+' · '+M.name(op),rolling?'确认游戏里已经重掷？助手将清空旧手牌，请重新截图。':'确认游戏中的 '+T.label(op.i)+' '+N(view.t[op.i])+' 已'+M.name(op)+'？将扣除这枚纹章。','确认已用',()=>{
   update(()=>{
     s.medals=s.medals.filter(m=>m.slot!==slot);
-    if(rolling){s.hand=[];s.sacrifices=0;s.redraw=true;}
+    if(rolling){s.hand=[];delete s.handNos;s.sacrifices=0;s.redraw=true;}
     else s.board[op.i][op.id==='quipolatl'?'plus':'lock']=true;
   });
   if(rolling)toast('已清除旧牌，请重新截图。');
@@ -93,12 +96,12 @@ function cell(i){
  if(sel>=0){
   const k=s.hand[sel];
   if(!T.allowed(s,view,k).includes(i))return toast('请选亮格，或取消手动放置。');
-  return confirmAction('手动落牌','确认已在游戏的 '+T.label(i)+' 放置 '+desc(k)+'？','记录落牌',()=>put(i,k));
+  return confirmAction('手动落牌','确认已在游戏的 '+T.label(i)+' 放置 '+sourceText(sel)+' '+desc(k)+'？','记录落牌',()=>put(i,k,null,sel));
  }
  if(s.board[i])return inspect(i);
  const p=plan.findIndex(a=>a.i===i);
  if(p===0)return confirmAction('记录第一步','确认已在游戏的 '+T.label(i)+' 放置 '+desc(plan[0].k)+'？','确认',()=>put(i,plan[0].k,plan[0].medalSlot));
- if(p>0)return toast('这一步依赖前面的牌。请先确认第 1 步。');
+ if(p>0)return focusMove(i);
  modal('标记 '+T.label(i),'<p>按实际位置录入特殊房间，或将空位从自动推荐中排除。</p><div class="quick">'+['arch','key','prize','stop'].map(k=>btn('mark/'+k+'/'+i,art(k)+(k==='stop'&&s.blocked.includes(i)?'取消禁放':N(k)))).join('')+'</div>'+btn('edit','校准其他房间','outline'));
 }
 function deal(){
@@ -138,7 +141,7 @@ function paste(){
     for(let j=0;j<+(pieces[2]||1);j++)h.push(k);
   }
   if(!h.length||h.length>16){$('problem').textContent='请一次录入 1 到 16 张。';return;}
-  close();update(()=>{s.redraw=false;s.hand=h.filter(k=>k!=='action');s.sacrifices=h.length-s.hand.length;s.rewardPhase=false;});
+  close();update(()=>{s.redraw=false;delete s.handNos;s.hand=h.filter(k=>k!=='action');s.sacrifices=h.length-s.hand.length;s.rewardPhase=false;});
  };
  $('bulk').focus();
 }
@@ -150,7 +153,7 @@ function help(){
  <h3>手动录入和调整</h3>
  <p>1　顶部选铁匠、女王或通货。在盘面上方选择搭法，切回某一类会恢复上次选的搭法。已有盘面就点「校准盘面」，按实际位置放入筑师、钥匙、通路和房间。E9 是默认入口十字通路，E1 通往女王。</p>
  <p>2　按游戏手牌逐张点选，重复牌可重复点。通路图标始终按菱形游戏视角录入。亮金编号为本轮建议，暗色图标为参考位，参考位上的十字表示任意可行通路。</p>
- <p>3　每在游戏放好一张，就确认一步。点右侧步骤可定位，点手牌可手选位置。若游戏不亮，选「这格放不了」排除这一卡和格子的组合，本轮可随时恢复。</p>
+ <p>3　跟着金线，从提示卡看向盘面高亮坐标。点右边的步骤或盘面后续编号可预览，回到首步后逐张确认。截图同步的手牌保留原编号，手动加牌或批量替换后改按当前手牌编号。点手牌可手选位置。若游戏不亮，选「这格放不了」排除这一卡和格子的组合，本轮可随时恢复。</p>
  <p>4　关庙后点「结束本轮」，擦掉瓦解的格子，补录新通路和特殊房，再点完成。禁放跨轮保留，保护标记和临时排除只保留当轮。Ctrl + Z 撤销，Ctrl + Y 重做。</p>
  <h3>三类玩法 · 点「搭法图解」看分步示范</h3>`+Object.values(families).map(f=>'<h3>'+f.name+'</h3>'+f.routes.map(k=>{const [n,,d,,time]=modes[k];return '<p><b>'+n+'　'+time+'</b>　'+d+'</p>';}).join('')).join('')+`
  <h3>落牌时要留意什么</h3>
@@ -159,6 +162,7 @@ function help(){
  <h3>计算范围</h3><p>按四向相邻、路卡朝向、房间组合、供能和目标位置筛选，保留一批较优顺序继续试算。仅规划已输入的牌，可建议少放。无法保证未来随机来牌下的最少轮数，也不预测实际瓦解或收益。</p>
  <p>默认最高 Ⅲ 阶，点左下角切换「超凡进展」Ⅳ 阶。供电按通路距离 3 / 4 / 5 步估算，Ⅳ 阶暂按 5 步。相邻转化、重复连接及高阶边界请核对游戏预览。特殊奖励仅作位置标记。</p>
  <p>${desktopCapture?'截图和计算都在本机完成。助手只给出建议，放牌请在游戏中手动完成。':'工具离线计算，手动录入，不读取游戏。'}建议定期在「存档」导出 JSON。桌面版与单独打开的 HTML 版可用此文件互转。</p>
+ <h3>蛇链和瓦解</h3><p>通货蛇庙尝试把余牌接到中央，九头蛇优先补短支链。点步骤可看这格丢失会影响哪一段。支线末端多也不能保证主链不掉房，开庙前先核对未保护的末端和保护纹章。若提示临时合环，先在游戏确认能否单拆指定格。瓦解或拆路后重新截图。</p>
  <h3>纹章和献祭</h3><p>展开右侧纹章栏再截图。在「纹章」页核对编号、类型和送房房型。送房会参与落点计算，升阶和保护在放牌后、开庙前处理。重掷后重新截图。红剑「献祭间」会移除房间来升级献祭室，请核对实际亮格和拆除预览，未确认前不会更改盘面。</p>
  <p>「牺牲祭坛」是Ⅰ阶献祭室，全庙只放一座。首次放下后留意红剑操作卡，后续能否继续献祭以发牌为准。献祭室能帮助相邻的发电机、奇术师和腐化之室升阶。若要升级献祭室本身，优先献祭不影响连通、供电和升阶的闲置末端格。</p>
  <h3>版本更新</h3><p>安装版启动时会在后台检查 GitHub 更新，新版下载并校验后在下次打开时安装。从 Windows 开始菜单打开「瓦尔神庙助手 → 检查更新」，可以立即检查或关闭自动更新。<a target="_blank" rel="noopener noreferrer" href="https://github.com/d839742063-ui/vaal-temple-planner/releases/latest">查看新版 ↗</a></p>
@@ -191,21 +195,19 @@ function action(a){
  case 'pick':
   if(editing){brush=k;paint();break;}
   if(s.hand.length>=16)return toast('本轮最多同时录入 16 张。');
-  update(()=>{s.redraw=false;s.rewardPhase=false;s.hand.push(k);});break;
+  update(()=>{s.redraw=false;s.rewardPhase=false;delete s.handNos;s.hand.push(k);});break;
  case 'mark':close();adjust(+z,k);break;
- case 'sel':sel=sel===+k?-1:+k;paint();break;
+ case 'sel':sel=sel===+k?-1:+k;activeStep=0;paint();break;
  case 'cancel':sel=-1;paint();break;
- case 'drop':update(()=>s.hand.splice(+k,1));break;
- case 'wipe':update(()=>{s.hand=[];s.sacrifices=0;});break;
+ case 'drop':update(()=>dropHand(+k));break;
+ case 'wipe':update(()=>{s.hand=[];delete s.handNos;s.sacrifices=0;});break;
  case 'level':update(()=>s.limit=s.limit===3?4:3);toast('等阶上限 '+s.limit+' 阶，按异界天赋「超凡进展」设置');break;
- case 'focus':{
-  const el=document.querySelector('[data-cell="'+k+'"]');el.focus({preventScroll:true});
-  el.animate([{filter:'brightness(1)'},{filter:'brightness(2.3)'},{filter:'brightness(1)'}],{duration:650,iterations:2});
-  const step=plan.find(a=>a.i===+k);if(step)$('hint').textContent=T.label(+k)+' · '+N(step.k)+'　'+detail(step);break;}
+ case 'focus':focusMove(+k);break;
+ case 'first':if(plan.length)focusMove(plan[0].i);break;
  case 'confirm':if(plan.length)put(plan[0].i,plan[0].k,plan[0].medalSlot);break;
  case 'ban':if(plan.length){const m=plan[0];update(()=>s.ban.push(m.k+'@'+m.i));toast('本轮已排除 '+N(m.k)+' 放在 '+T.label(m.i));}break;
  case 'unban':update(()=>s.ban=[]);break;
- case 'round':confirmAction('进入下一轮','保留已确认房间、未用纹章和禁放格。清空手牌、保护标记及临时排除，随后按游戏结果校准。','进入校准',()=>{editing=true;brush='clear';update(()=>{s.round++;s.redraw=false;s.hand=[];s.sacrifices=0;s.rewardPhase=false;s.sacReview=false;s.ban=[];s.used=[];for(const c of s.board)if(c)c.lock=false;});});break;
+ case 'round':confirmAction('进入下一轮','保留已确认房间、未用纹章和禁放格。清空手牌、保护标记及临时排除，随后按游戏结果校准。','进入校准',()=>{editing=true;brush='clear';update(()=>{s.round++;s.redraw=false;s.hand=[];delete s.handNos;s.sacrifices=0;s.rewardPhase=false;s.sacReview=false;s.ban=[];s.used=[];for(const c of s.board)if(c)c.lock=false;});});break;
  }
 }
 $('import').onchange=async e=>{
@@ -235,5 +237,7 @@ document.addEventListener('pointermove',e=>{
  t.style.left=Math.max(6,Math.min(innerWidth-t.offsetWidth-10,e.clientX+14))+'px';t.style.top=(e.clientY+t.offsetHeight+27>innerHeight?e.clientY-t.offsetHeight-12:e.clientY+17)+'px';
 });
 document.documentElement.addEventListener('mouseleave',()=>$('tip').style.display='none');
+const deployResize=new ResizeObserver(drawDeployArrow);
+for(const el of [$('board'),$('deployCue'),$('deployArrow').parentNode])deployResize.observe(el);
 geometry();refresh();
 if(storageWarn)toast('无法读取本地记录，请检查或导入存档。');

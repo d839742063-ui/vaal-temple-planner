@@ -70,3 +70,39 @@ main{min-height:calc(100vh - 113px);margin-top:10px}footer{height:38px}
 @media(min-width:941px){.bar{gap:9px;flex-wrap:wrap;height:auto;min-height:64px;padding-block:6px}#goals button{padding-inline:clamp(10px,1.5vw,24px)}}
 @media(min-width:941px) and (max-width:1410px){.bar{gap:4px}.tools{gap:3px}.tools button{padding-inline:5px}}
 @media(min-width:941px) and (max-width:1100px){#goals button{padding-inline:8px;gap:4px;font-size:13px}}
+
+/* A card, a single leader and a coordinate stay in the same scrolling panel. */
+#deployCue[hidden],#deployArrow[hidden]{display:none}
+#deployCue{position:absolute;left:14px;width:clamp(108px,18cqw,128px);display:flex;flex-direction:column;align-items:center;gap:7px;padding:10px 4px;border-radius:10px;border:1px solid #b78d4d;box-shadow:0 3px 15px #080c0e70,inset 0 0 0 3px #281f1699;background:linear-gradient(145deg,#412f1c,#302a20 45%,#1c2526);color:#ffedcc;z-index:4;pointer-events:none}
+#deployCue small{color:#ffe3ac;background:#503d25;border-radius:4px;padding:2px 7px;font-size:12px}
+#deployCue strong{font-size:17px}
+#deployCue .art{padding:7px;background:#152229;border-radius:8px;border:1px solid #795f3c}
+#deployCue .deployName{font-size:13px;text-align:center;line-height:1.4;text-wrap:balance}
+#deployCue b{display:flex;align-items:center;gap:6px;color:#ffda87;font:700 23px/1 "Segoe UI"}
+#deployCue .deployRef{font-size:12px;color:#dac9a8}
+#deployArrow{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;overflow:visible;stroke-linecap:round}
+#deployCue:not([hidden])~.board{margin-left:calc(clamp(108px,18cqw,128px) + 28px);width:min(calc(100cqw - clamp(108px,18cqw,128px) - 39px),97cqh)}
+#deployCue:not([hidden])~.board.square{width:min(calc(100cqw - clamp(108px,18cqw,128px) - 39px),90cqh)}
+#deployCue:not([hidden])~.board .cell.next{background:#ffe19c;border-color:#ffefa9;box-shadow:inset 0 0 0 2px #977143,0 0 0 1px #ffce66,0 0 18px #ffbe4a99;color:#34220d;z-index:4}
+.targetId{font:800 clamp(10px,2.8cqw,18px)/1 "Segoe UI"}
+.cell.next b{top:-35%;background:#543914;color:#ffde99;border:1px solid #ffdb8a;min-width:50%}
+.cell.next.sideBadge b{top:17%;left:111%}
+#result .slot.suggested,.mBar.giftFocus{box-shadow:0 0 0 1px #ebb860,0 0 10px #ffcf6c30}
+#result .slot.suggested .slotId{font-size:12px;font-weight:700;color:#ffe396}
+.giftFocus .mOpen b,.giftFocus .mOpen{color:#ffdb98}
+#result .actions small{text-align:center;line-height:1.5}
+body:has(#deployCue:not([hidden])) #toast{top:8px;bottom:auto}
+@media(min-width:941px){body:has(#deployCue:not([hidden])) #toast{left:max(2vw,50vw - 830px);transform:none;max-width:240px}}
+@container (max-width:540px){
+ #deployCue{inset:5px 7px auto;width:auto;height:43px;flex-direction:row;justify-content:center;gap:7px;padding:3px 6px}
+ #deployCue .art{padding:2px}
+ #deployCue .art svg{width:20px;height:20px}
+ #deployCue strong{font-size:14px;white-space:nowrap}
+ #deployCue small{padding-inline:4px;white-space:nowrap}
+ #deployCue b{font-size:17px;gap:3px}
+ #deployCue .deployRef{display:none}
+ #deployCue:not([hidden])~.board{margin:56px 0 0;width:min(98cqw,calc(98cqh - 56px))}
+ #deployCue:not([hidden])~.board.square{width:min(92cqw,calc(91cqh - 56px))}
+ #deployCue:not([hidden])~.legend{top:auto;bottom:2px;left:3px}
+ #deployCue:not([hidden])~.legend2{display:none}
+}

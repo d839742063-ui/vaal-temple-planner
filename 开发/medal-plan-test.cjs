@@ -11,6 +11,13 @@ process.chdir(__dirname);
   const read=()=>p.evaluate(()=>structuredClone({s,plan,ops:M.advise(s,plan)}));
   const load=async f=>{await p.setInputFiles('#shot','样本/github/'+f+'.png');await p.waitForFunction(()=>document.querySelector('#rApply')&&!document.querySelector('#rPlan').textContent.includes('试算中'));};
   await p.goto(require('node:url').pathToFileURL(path.resolve('../瓦尔神庙助手.html')).href);
+  assert.deepEqual(await p.evaluate(()=>{
+    const s=empty('snake');s.medals=[{slot:0,id:'juatalotli'}];
+    for(const [i,t] of Object.entries({75:'golem',74:'smith',67:'R15',58:'R15',49:'guard',40:'spy'}))s.board[i]={t};
+    const first=M.advise(s).rows[0].i;
+    s.board[75]=s.board[74]=null;s.board[77]={t:'R15'};
+    return [first,M.advise(s).rows[0].i??null];
+  }),[74,null],'Protect the exposed C9, not the disposable centre or the future F9 cut');
   const checks=await p.evaluate(()=>{
     const base=empty(),old=structuredClone(base);delete old.medals;delete old.sacrifices;
     const medal=(slot,id,room='')=>({id,room,slot,review:false});
